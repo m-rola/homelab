@@ -1,6 +1,6 @@
 SCRIPTS := $(CURDIR)/scripts
 
-.PHONY: help start stop update os-update backup status report monitor check-updates firewall install logs aliases healthcheck install-agent agent-status \
+.PHONY: help start stop update backup status report firewall install logs aliases install-agent agent-status \
         install-hooks ansible-provision ansible-base ansible-docker ansible-deploy ansible-dry-run ansible-ping ansible-facts ansible-containers
 
 help:
@@ -10,11 +10,8 @@ help:
 	@echo "  make stop                Stop all services"
 	@echo "  make status              Show running containers"
 	@echo "  make update              Pull and restart Docker services"
-	@echo "  make os-update           Refresh apt package list"
 	@echo "  make backup              Run manual backup"
-	@echo "  make report              Send RPi report to Telegram"
-	@echo "  make monitor             Run health/disk/temp alert check"
-	@echo "  make check-updates       Check for new image versions"
+	@echo "  make report              Send the homelab-agent daily report to Telegram now"
 	@echo "  make firewall            Apply firewall rules (sudo)"
 	@echo "  make install             Install cron jobs + logrotate"
 	@echo "  make install-agent       Install/upgrade homelab-agent (sudo; version in versions.env)"
@@ -46,23 +43,11 @@ status:
 update:
 	bash $(SCRIPTS)/update.sh
 
-os-update:
-	bash $(SCRIPTS)/os-update.sh
-
 backup:
 	bash $(SCRIPTS)/backup.sh
 
 report:
-	bash $(SCRIPTS)/rpi-report.sh
-
-monitor:
-	bash $(SCRIPTS)/monitor.sh
-
-healthcheck:
-	bash $(SCRIPTS)/healthcheck.sh
-
-check-updates:
-	bash $(SCRIPTS)/check-updates.sh
+	homelab-agent -config /etc/homelab-agent/config.yaml report
 
 firewall:
 	sudo bash $(SCRIPTS)/setup-firewall.sh

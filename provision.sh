@@ -62,8 +62,27 @@ apt-get install -y --no-install-recommends \
   iotop \
   sysstat \
   logrotate \
-  fail2ban
+  fail2ban \
+  unattended-upgrades
 ok "Packages installed"
+
+# --- Automatic security updates ---
+info "Enabling unattended-upgrades"
+cat > /etc/apt/apt.conf.d/20auto-upgrades <<'APT'
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+APT::Periodic::AutocleanInterval "7";
+APT
+ok "unattended-upgrades enabled"
+
+# --- Time sync ---
+# The Pi has no RTC battery: after boot the clock may be far off, and DNS (DNSSEC in Unbound)
+# can fail until it is right — so NTP servers are given by IP.
+info "Enabling systemd-timesyncd"
+sed -i 's/^#\?NTP=.*/NTP=216.239.35.0 216.239.35.4 185.125.190.56 185.125.190.57/' /etc/systemd/timesyncd.conf
+systemctl enable --now systemd-timesyncd
+timedatectl set-ntp true
+ok "Time sync enabled"
 
 # --- Docker ---
 if command -v docker &>/dev/null; then
