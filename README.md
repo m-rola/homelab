@@ -77,7 +77,7 @@ flowchart LR
         Beszel[Beszel]
         Backrest[Backrest / restic]
         Agent[homelab-agent<br/>Go · systemd]
-        Backup[backup.sh<br/>02:00]
+        Backup[backup.sh<br/>Sunday 02:00]
     end
 
     Clients -->|DNS| PiHole --> Unbound --> Root[Root DNS servers]
@@ -85,7 +85,7 @@ flowchart LR
     Clients -->|HTTPS| NPM --> Kuma & NetAlertX & PiHole
     Omada --- APs
 
-    Backup -->|backups/current| Backrest -->|SFTP, encrypted, 03:30| VPS[(VPS<br/>restic repository)]
+    Backup -->|backups/current| Backrest -->|SFTP, encrypted, Sunday 03:30| VPS[(VPS<br/>restic repository)]
     Agent -->|checks: Docker API, DNS,<br/>Backrest API, tailscale0| RPi
     Agent -->|alerts, daily report| Telegram[Telegram]
     Agent -->|heartbeat| Kuma
@@ -128,7 +128,7 @@ Example messages:
 
 ```text
 🔴 rpi — Offsite backup offsite
-last backup 2026-11-28 03:31 (27h0m0s ago), expected every 26h0m0s
+last backup 2026-11-22 03:31 (8d…), expected every 194h0m0s
 
 ✅ rpi — Offsite backup offsite: OK again (was failing for 2h 5m)
 last backup 2026-11-29 05:36 (1m0s ago)
@@ -165,11 +165,11 @@ last backup 2026-11-29 05:36 (1m0s ago)
 
 | | Local | Offsite |
 |---|---|---|
-| **When** | 02:00 (`scripts/backup.sh`, cron) | 03:30 (Backrest plan `homelab`) |
+| **When** | weekly, Sunday 02:00 (`scripts/backup.sh`, cron) — and before every container update | weekly, Sunday 03:30 (Backrest plan `homelab`) |
 | **Where** | `backups/<date>/`, newest also in `backups/current/` | restic repository on a VPS, over SFTP (chrooted, SFTP-only account) |
-| **Retention** | 14 days | 7 daily · 4 weekly · 6 monthly |
+| **Retention** | 30 days (~4 backups) | 8 weekly · 6 monthly (+ 30 days of daily root-only copies on the VPS) |
 | **Format** | one `.tar.gz` per service (`gzip --rsyncable`) + `checksums.sha256` | encrypted, deduplicated snapshots |
-| **Watched by** | homelab-agent (`backup:local`, max age 26 h) | homelab-agent via the Backrest API (`backrest:offsite`) + Backrest's Telegram hook on failure |
+| **Watched by** | homelab-agent (`backup:local`, max age 8 days) | homelab-agent via the Backrest API (`backrest:offsite`) + Backrest's Telegram hook on failure |
 
 **Consistency over size.** Uptime Kuma, NetAlertX and the Beszel hub (SQLite) are *paused* for the few seconds
 their archive takes. Pi-hole is exported with its built-in **Teleporter** (settings, lists, groups, local DNS);

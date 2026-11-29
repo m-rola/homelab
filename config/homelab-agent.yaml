@@ -53,11 +53,11 @@ checks:
   backups:
     - name: local
       path: /home/pi/homelab/backups/current
-      max_age: 26h
+      max_age: 194h                 # weekly backup (Sunday) + 2 h
   backrest:
     - name: offsite
       url: http://127.0.0.1:9898
       plan: homelab
-      max_age: 26h
+      max_age: 194h                 # weekly backup (Sunday) + 2 h
   interfaces:
     - name: tailscale0
