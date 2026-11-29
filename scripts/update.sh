@@ -52,10 +52,13 @@ set_env_args() {
 
 REPORT=()
 
-# 1b. Newer image versions
-if "$AGENT" updates -versions "$HOMELAB_DIR/versions.env" -compose "$COMPOSE_DIR" \
-     -auto "$AUTO_VERSIONS" -pins "$LOCAL_PINS" > "$HOMELAB_DIR/logs/updates.out" 2>>"$LOG_FILE"; then
-  cat "$HOMELAB_DIR/logs/updates.out" >> "$LOG_FILE"
+# 1b. Newer image versions — exit 0: fine, 1: some images could not be checked (others still
+# updated), 2+: nothing was decided (files unreadable, agent too old)
+agent_rc=0
+"$AGENT" updates -versions "$HOMELAB_DIR/versions.env" -compose "$COMPOSE_DIR" \
+  -auto "$AUTO_VERSIONS" -pins "$LOCAL_PINS" > "$HOMELAB_DIR/logs/updates.out" 2>>"$LOG_FILE" || agent_rc=$?
+cat "$HOMELAB_DIR/logs/updates.out" >> "$LOG_FILE"
+if (( agent_rc <= 1 )); then
   touch "$MAJORS_SEEN"
   while read -r kind var image from to note; do
     case "$kind" in
@@ -65,11 +68,11 @@ if "$AGENT" updates -versions "$HOMELAB_DIR/versions.env" -compose "$COMPOSE_DIR
           echo "$image $to" >> "$MAJORS_SEEN"
         fi ;;
       ERROR)  REPORT+=("⚠️ version check for $image failed: $note") ;;
-    esac
+    esac      # UPDATE is applied below; PINNED and SKIP need nothing
   done < "$HOMELAB_DIR/logs/updates.out"
 else
-  log "homelab-agent updates failed — using the versions already chosen"
-  REPORT+=("⚠️ automatic version check failed (homelab-agent updates) — see $LOG_FILE")
+  log "homelab-agent updates failed (exit $agent_rc) — using the versions already chosen"
+  REPORT+=("⚠️ automatic version check failed (homelab-agent updates, exit $agent_rc) — see $LOG_FILE")
 fi
 set_env_args
 
