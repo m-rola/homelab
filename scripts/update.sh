@@ -181,8 +181,9 @@ else
     fi
   done
 
+  # unused images older than a week (old versions stay available for a manual rollback for 7 days)
   log "Docker cleanup"
-  docker image prune -f >>"$LOG_FILE" 2>&1 || true
+  docker image prune -a -f --filter "until=168h" >>"$LOG_FILE" 2>&1 || true
 fi
 
 # 5. Report (pins are repeated every night so they are not forgotten)
