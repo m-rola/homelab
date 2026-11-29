@@ -65,7 +65,17 @@
       - sysstat
       - logrotate
       - fail2ban
+      - unattended-upgrades
     state: present
+
+- name: Enable automatic security updates (unattended-upgrades, daily)
+  copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+      APT::Periodic::AutocleanInterval "7";
+    mode: "0644"
 
 # ── Swap ──────────────────────────────────────────────────────────────────────
 - name: Check if swapfile exists

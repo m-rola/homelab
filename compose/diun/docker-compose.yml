@@ -1,7 +1,7 @@
 # Diun — notifies on Telegram when a new version of a running image is published.
 # Versions are pinned in versions.env, so Diun watches each image's repository for new tags
 # (semver-like only) instead of the pinned tag's digest. Nothing is updated automatically:
-# bump versions.env (or run scripts/check-updates.sh) and `make update`.
+# bump the version in versions.env and run `make update`.
 services:
   diun:
     image: crazymax/diun:${DIUN_VERSION}

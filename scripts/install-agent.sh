@@ -4,8 +4,6 @@ set -euo pipefail
 # Installs or upgrades homelab-agent (https://github.com/m-rola/homelab-agent) as a systemd service.
 # Version: HOMELAB_AGENT_VERSION in versions.env. Config: config/homelab-agent.yaml.
 #   sudo bash scripts/install-agent.sh
-# The agent replaces the cron jobs healthcheck.sh, monitor.sh and rpi-report.sh
-# (re-run install-cron.sh as the normal user afterwards to drop them).
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOMELAB_DIR="$(dirname "$SCRIPT_DIR")"
@@ -77,5 +75,3 @@ else
   exit 1
 fi
 
-echo
-echo "Next: as $SERVICE_USER run 'bash $SCRIPT_DIR/install-cron.sh' to drop the old monitoring cron jobs."

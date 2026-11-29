@@ -29,7 +29,7 @@
 - **Pi-hole + Unbound** — recursive DNS with ad-blocking for the LAN and, through Tailscale, for the phone on mobile data
 - **Self-monitoring with a Go agent** — [homelab-agent](https://github.com/m-rola/homelab-agent) checks containers, DNS, backup freshness (local *and* offsite), VPN and the host every minute; one Telegram alert per problem, a recovery message, a daily report; its own heartbeat goes to Uptime Kuma
 - **3-2-1-style backups** — nightly consistent local backup (SQLite paused, Pi-hole exported via Teleporter, ~20 MB) and an encrypted, deduplicated **offsite copy over SFTP** with [Backrest](https://github.com/garethgeorge/backrest)/restic
-- **Safe updates** — [Diun](https://github.com/crazy-max/diun) announces new image versions; `make update` takes a backup first and aborts if it fails
+- **Safe updates** — [Diun](https://github.com/crazy-max/diun) announces new image versions; `make update` takes a backup first and aborts if it fails; OS security updates via `unattended-upgrades`
 - **Metrics** — [Beszel](https://github.com/henrygd/beszel) for CPU / RAM / disk / temperature / container history
 - **Reproducible** — Ansible provisioning, `provision.sh`, one-command restore, written disaster-recovery playbook
 
@@ -256,10 +256,9 @@ Most scripts are exposed as `make` targets — `make help` lists them.
 | — | `restore.sh` | restore a backup (archives, Pi-hole Teleporter import, gravity rebuild) |
 | `make install-agent` | `install-agent.sh` | install / upgrade homelab-agent (release download + checksum, systemd) |
 | `make agent-status` | — | run all agent checks now |
-| `make install` | `install-cron.sh` | cron jobs + logrotate; old alert scripts only as a fallback without the agent |
-| `make check-updates` | `check-updates.sh` | interactive version bump in `versions.env` |
+| `make install` | `install-cron.sh` | cron jobs (backup, update) + logrotate |
 | `make firewall` | `setup-firewall.sh` | Docker-aware UFW rules (currently disabled by choice, see [network](docs/network.md)) |
-| `make os-update` | `os-update.sh` | refresh apt package lists |
+| `make report` | — | send the agent's daily report now |
 
 ## Restore & disaster recovery
 
