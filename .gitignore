@@ -45,3 +45,5 @@ Thumbs.db
 
 # versions pinned on the host by update.sh after a failed update
 versions.local.env
+# newer patch/minor versions chosen on the host by homelab-agent updates
+versions.auto.env

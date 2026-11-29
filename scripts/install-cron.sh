@@ -24,7 +24,7 @@ cat >> "$CRON_FILE" <<EOF
 # Monitoring, alerts and the daily report: homelab-agent (systemd, make install-agent).
 # OS security updates: unattended-upgrades. Time: chrony.
 
-# Nightly update at 01:00: git pull (Renovate merges patch/minor versions) → backup → update →
+# Nightly update at 01:00: git pull → homelab-agent updates (newer patch/minor) → backup → update →
 # health check → rollback if unhealthy → Telegram report (silent when there is nothing to do)
 0 1 * * * /bin/bash ${HOMELAB_DIR}/scripts/update.sh >> ${HOMELAB_DIR}/logs/update_cron.log 2>&1
 
