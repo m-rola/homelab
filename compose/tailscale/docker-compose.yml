@@ -7,6 +7,7 @@ services:
     environment:
       - TS_AUTHKEY=${TS_AUTHKEY}
       - TS_STATE_DIR=/var/lib/tailscale
+      - TS_DEBUG_FIREWALL_MODE=nftables   # RPi OS uses nftables; the iptables-legacy default fails
       - TS_AUTH_ONCE=true   # log in only when there is no saved login; an expired TS_AUTHKEY no longer causes a restart loop
       - TS_HOSTNAME=rpi-tailscale
       - TS_USERSPACE=false
