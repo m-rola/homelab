@@ -1,6 +1,6 @@
 SCRIPTS := $(CURDIR)/scripts
 
-.PHONY: help start stop update os-update backup status report monitor check-updates firewall install logs aliases healthcheck \
+.PHONY: help start stop update os-update backup status report monitor check-updates firewall install logs aliases healthcheck install-agent agent-status \
         install-hooks ansible-provision ansible-base ansible-docker ansible-deploy ansible-dry-run ansible-ping ansible-facts ansible-containers
 
 help:
@@ -17,6 +17,8 @@ help:
 	@echo "  make check-updates       Check for new image versions"
 	@echo "  make firewall            Apply firewall rules (sudo)"
 	@echo "  make install             Install cron jobs + logrotate"
+	@echo "  make install-agent       Install/upgrade homelab-agent (sudo; version in versions.env)"
+	@echo "  make agent-status        Run all homelab-agent checks now"
 	@echo "  make aliases             Add homelab aliases to ~/.bashrc"
 	@echo "  make install-hooks       Configure git to use .githooks/ (pre-push lint)"
 	@echo "  make logs                Tail update log"
@@ -67,6 +69,13 @@ firewall:
 
 install:
 	bash $(SCRIPTS)/install-cron.sh
+
+install-agent:
+	sudo bash $(SCRIPTS)/install-agent.sh
+	bash $(SCRIPTS)/install-cron.sh
+
+agent-status:
+	homelab-agent -config /etc/homelab-agent/config.yaml check
 
 aliases:
 	@grep -qF 'homelab-aliases.sh' ~/.bashrc || echo 'source $(CURDIR)/config/homelab-aliases.sh' >> ~/.bashrc
