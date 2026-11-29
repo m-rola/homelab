@@ -5,7 +5,7 @@
     state: reloaded
   ignore_errors: "{{ ansible_check_mode }}"
 
-- name: restart timesyncd
+- name: restart chrony
   service:
-    name: systemd-timesyncd
+    name: chrony
     state: restarted

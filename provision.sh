@@ -76,13 +76,20 @@ APT
 ok "unattended-upgrades enabled"
 
 # --- Time sync ---
-# The Pi has no RTC battery: after boot the clock may be far off, and DNS (DNSSEC in Unbound)
-# can fail until it is right — so NTP servers are given by IP.
-info "Enabling systemd-timesyncd"
-sed -i 's/^#\?NTP=.*/NTP=216.239.35.0 216.239.35.4 185.125.190.56 185.125.190.57/' /etc/systemd/timesyncd.conf
-systemctl enable --now systemd-timesyncd
-timedatectl set-ntp true
-ok "Time sync enabled"
+# chrony instead of systemd-timesyncd: timesyncd marks NTP packets with DSCP EF, which the home router
+# drops. The Pi has no RTC battery, so servers are given by IP (DNSSEC fails until the clock is right).
+info "Configuring chrony"
+apt-get install -y --no-install-recommends chrony
+cat > /etc/chrony/conf.d/homelab.conf <<'CHRONY'
+server 216.239.35.0 iburst
+server 216.239.35.4 iburst
+server 185.125.190.56 iburst
+server 185.125.190.57 iburst
+makestep 1 -1
+CHRONY
+systemctl enable chrony
+systemctl restart chrony
+ok "Time sync enabled (chrony)"
 
 # --- Docker ---
 if command -v docker &>/dev/null; then
