@@ -23,7 +23,7 @@ DATA="$HOMELAB_DIR/data"
 _env_val() { grep -E "^${1}=" "$HOMELAB_DIR/.env" 2>/dev/null | cut -d= -f2- | head -1 || true; }
 
 BACKUP_RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-$(_env_val BACKUP_RETENTION_DAYS)}"
-BACKUP_RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-14}"
+BACKUP_RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-30}"
 
 _custom_root="$(_env_val BACKUP_ROOT)"
 BACKUP_ROOT="${BACKUP_ROOT:-${_custom_root:-$HOMELAB_DIR/backups}}"

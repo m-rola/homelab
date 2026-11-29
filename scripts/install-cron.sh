@@ -10,7 +10,7 @@ mkdir -p "$HOMELAB_DIR/logs"
 
 # Read backup schedule from .env if set, otherwise use default
 BACKUP_CRON="${BACKUP_CRON:-$(grep -E '^BACKUP_CRON=' "$HOMELAB_DIR/.env" 2>/dev/null | cut -d= -f2- | head -1 || true)}"
-BACKUP_CRON="${BACKUP_CRON:-0 2 * * *}"
+BACKUP_CRON="${BACKUP_CRON:-0 2 * * 0}"
 
 crontab -l 2>/dev/null > "$CRON_FILE" || true
 
@@ -28,7 +28,8 @@ cat >> "$CRON_FILE" <<EOF
 # health check → rollback if unhealthy → Telegram report (silent when there is nothing to do)
 0 1 * * * /bin/bash ${HOMELAB_DIR}/scripts/update.sh >> ${HOMELAB_DIR}/logs/update_cron.log 2>&1
 
-# Backup — schedule from BACKUP_CRON in .env (default: daily at 02:00)
+# Backup — schedule from BACKUP_CRON in .env (default: weekly, Sunday 02:00; update.sh also backs up
+# before every container update)
 ${BACKUP_CRON} /bin/bash ${HOMELAB_DIR}/scripts/backup.sh >> ${HOMELAB_DIR}/logs/backup.log 2>&1
 
 # homelab-end

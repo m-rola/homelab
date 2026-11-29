@@ -21,7 +21,7 @@ flowchart TD
         Beszel[Beszel hub :8090 + agent]
         Backrest[Backrest :9898]
         Agent[homelab-agent<br/>systemd · /status :9101]
-        BackupSh[backup.sh · cron 02:00]
+        BackupSh[backup.sh · Sunday 02:00]
     end
 
     VPS[(VPS<br/>restic repository<br/>SFTP-only account)]
@@ -34,7 +34,7 @@ flowchart TD
     Phone -->|WireGuard| TS -->|LAN routes, DNS| PiHole
     Omada --- APs
 
-    BackupSh -->|backups/current| Backrest -->|encrypted, 03:30| VPS
+    BackupSh -->|backups/current| Backrest -->|encrypted, Sunday 03:30| VPS
     Agent -->|Docker API, DNS, Backrest API,<br/>tailscale0, disk, temperature| RPi
     Agent -->|alerts, daily report 09:00| Telegram
     Agent -->|heartbeat every minute| Kuma
@@ -71,9 +71,9 @@ phone (mobile data) ──► Tailscale ──► rpi-tailscale (subnet router) 
 ### Backups
 
 ```text
-02:00  backup.sh   data/ ──► backups/<date>/*.tar.gz  (+ hard links in backups/current/)
-03:30  Backrest    backups/current ──► restic (encrypted, deduplicated) ──► VPS over SFTP
-                   retention 7 daily · 4 weekly · 6 monthly; Telegram on failure
+Sun 02:00  backup.sh (also before every container update)   data/ ──► backups/<date>/*.tar.gz  (+ hard links in backups/current/)
+Sun 03:30  Backrest    backups/current ──► restic (encrypted, deduplicated) ──► VPS over SFTP
+                   retention 8 weekly · 6 monthly; Telegram on failure
 ```
 
 ### Monitoring
