@@ -7,6 +7,10 @@ SERVICES=(
   uptime-kuma
   netalertx
   tailscale
+  omada
+  backrest
+  diun
+  beszel
 )
 
 # Disabled: crowdsec — no inbound internet traffic (no port forwarding, no public IPv6),

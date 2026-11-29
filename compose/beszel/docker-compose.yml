@@ -1,0 +1,69 @@
+# Beszel — metrics with history (CPU, RAM, disk, temperature, network, containers) and alerts.
+# Hub (UI): http://<rpi>:8090 — LAN / Tailscale only. Agent: host network, reads Docker read-only.
+# BESZEL_AGENT_KEY: the hub's public key, shown in the hub when adding a system ("Add system").
+services:
+  beszel:
+    image: henrygd/beszel:${BESZEL_VERSION}
+    container_name: beszel
+    restart: unless-stopped
+    environment:
+      - TZ=Europe/Warsaw
+    ports:
+      - "8090:8090"
+    healthcheck:
+      test: ["CMD", "/beszel", "health", "--url", "http://localhost:8090"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    volumes:
+      - ../../data/beszel/hub:/beszel_data
+      - ../../data/beszel/socket:/beszel_socket
+    networks:
+      - homelab
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: '0.5'
+
+  beszel-agent:
+    image: henrygd/beszel-agent:${BESZEL_VERSION}
+    container_name: beszel-agent
+    restart: unless-stopped
+    network_mode: host
+    healthcheck:
+      test: ["CMD", "/agent", "health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    environment:
+      - LISTEN=/beszel_socket/beszel.sock   # the hub on the same host connects over this socket
+      - KEY=${BESZEL_AGENT_KEY:-}
+    volumes:
+      - ../../data/beszel/socket:/beszel_socket
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+          cpus: '0.25'
+
+networks:
+  homelab:
+    external: true

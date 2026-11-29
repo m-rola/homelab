@@ -1,0 +1,56 @@
+# Backrest — restic with a web UI. Ships the nightly local backup (scripts/backup.sh,
+# directory backups/current) to the offsite restic repository on the OVH server over SFTP.
+# UI: http://<rpi>:9898 (LAN / Tailscale only; no port forwarding).
+#
+# SSH: data/backrest/ssh holds id_ed25519, known_hosts and config (Host ovh-backup).
+# The files are copied into /root/.ssh at start so OpenSSH accepts their owner and mode.
+# "IPQoS none" in that config is required: the home router drops SSH packets marked with DSCP.
+services:
+  backrest:
+    image: garethgeorge/backrest:${BACKREST_VERSION}
+    container_name: backrest
+    hostname: rpi
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9898/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    entrypoint:
+      - /bin/sh
+      - -c
+      - install -d -m 700 /root/.ssh && cp /ssh/* /root/.ssh/ && chmod 600 /root/.ssh/* && exec /sbin/tini -- /docker-entrypoint /backrest
+    environment:
+      - TZ=Europe/Warsaw
+      - BACKREST_PORT=0.0.0.0:9898
+      - BACKREST_DATA=/data
+      - BACKREST_CONFIG=/config/config.json
+      - XDG_CACHE_HOME=/cache
+      - TMPDIR=/tmp
+    ports:
+      - "9898:9898"
+    volumes:
+      - ../../data/backrest/data:/data
+      - ../../data/backrest/config:/config
+      - ../../data/backrest/cache:/cache
+      - ../../data/backrest/ssh:/ssh:ro
+      - ../../backups:/source/backups:ro
+    networks:
+      - homelab
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: '1.0'
+
+networks:
+  homelab:
+    external: true

@@ -1,10 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Nightly local backup of service data into backups/<date>/ (one .tar.gz per service).
+# backups/current/ always holds the newest backup (hard links) — Backrest ships it offsite.
+#
+# Consistency:
+#   - SQLite services (Uptime Kuma, NetAlertX) are paused for the few seconds their tar takes.
+#   - Pi-hole: settings, lists and local DNS via the built-in Teleporter export; the large
+#     databases (gravity.db is rebuilt from the lists, pihole-FTL.db is query history) are skipped.
+#   - Pi-hole's downloaded blocklists (listsCache) are skipped — they are downloaded again.
+#   - Omada: device firmware and MongoDB diagnostics are skipped. Enable Omada's own
+#     auto backup (Settings → Maintenance → Auto Backup) for a guaranteed-consistent copy.
+# Archives use `gzip --rsyncable`, so the offsite restic repository deduplicates day to day.
+
 DATE=$(date +%Y-%m-%d_%H-%M)
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOMELAB_DIR="$(dirname "$SCRIPT_DIR")"
+DATA="$HOMELAB_DIR/data"
 
 # Config — set in .env to override defaults
 _env_val() { grep -E "^${1}=" "$HOMELAB_DIR/.env" 2>/dev/null | cut -d= -f2- | head -1 || true; }
@@ -18,6 +31,7 @@ unset _custom_root; unset -f _env_val
 
 BACKUP_DIR="$BACKUP_ROOT/$DATE"
 LOG_FILE="$HOMELAB_DIR/logs/backup.log"
+mkdir -p "$HOMELAB_DIR/logs"
 
 if ! sudo -n tar --version >/dev/null 2>&1; then
   echo "ERROR: sudo requires a password — backup cannot run unattended."
@@ -32,71 +46,101 @@ log() {
   echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" | tee -a "$LOG_FILE"
 }
 
-trap 'log "BACKUP FAILED"; "$SCRIPT_DIR/telegram.sh" "❌ Backup FAILED on rpi — check $LOG_FILE" 2>/dev/null || true' ERR
+PAUSED=""
+resume() { [ -n "$PAUSED" ] && docker unpause "$PAUSED" >/dev/null 2>&1; PAUSED=""; }
 
+trap 'resume; log "BACKUP FAILED"; "$SCRIPT_DIR/telegram.sh" "❌ Backup FAILED on rpi — check $LOG_FILE" 2>/dev/null || true' ERR
+
+# backup_folder NAME SOURCE [CONTAINER_TO_PAUSE] [tar options...]
 backup_folder() {
-  NAME=$1
-  SOURCE=$2
-  shift 2
+  local name=$1 source=$2 pause=${3:-}
+  shift 3 || shift $#
 
-  log "Backing up $NAME"
+  if [[ ! -d "$source" ]]; then
+    log "Skipping $name — $source not found"
+    return 0
+  fi
 
+  if [[ -n "$pause" ]] && docker ps --format '{{.Names}}' | grep -qx "$pause"; then
+    docker pause "$pause" >/dev/null && PAUSED="$pause"
+  fi
+
+  log "Backing up $name${PAUSED:+ (paused $PAUSED)}"
+
+  # sudo only reads the data; the archive is written by this user (hard links in backups/current
+  # are not allowed to files owned by root when fs.protected_hardlinks=1)
   set +e
   sudo tar \
     --warning=no-file-changed \
-    -czf "$BACKUP_DIR/$NAME.tar.gz" \
+    -cf - \
     "$@" \
-    -C "$(dirname "$SOURCE")" \
-    "$(basename "$SOURCE")"
-
-  TAR_EXIT=$?
+    -C "$(dirname "$source")" \
+    "$(basename "$source")" | gzip --rsyncable > "$BACKUP_DIR/$name.tar.gz"
+  local tar_exit=${PIPESTATUS[0]}
   set -e
+  resume
 
-  if [[ "$TAR_EXIT" -gt 1 ]]; then
-    log "$NAME failed with tar exit code $TAR_EXIT"
-    exit "$TAR_EXIT"
+  if [[ "$tar_exit" -gt 1 ]]; then
+    log "$name failed with tar exit code $tar_exit"
+    exit "$tar_exit"
   fi
+  [[ "$tar_exit" -eq 1 ]] && log "$name completed with warnings"
 
-  if [[ "$TAR_EXIT" -eq 1 ]]; then
-    log "$NAME completed with warnings"
+  log "$name completed ($(du -sh "$BACKUP_DIR/$name.tar.gz" | awk '{print $1}'))"
+}
+
+backup_pihole_teleporter() {
+  if ! docker ps --format '{{.Names}}' | grep -qx pihole; then
+    log "Skipping pihole-teleporter — container not running"
+    return 0
   fi
-
-  SIZE=$(du -sh "$BACKUP_DIR/$NAME.tar.gz" | awk '{print $1}')
-  log "$NAME completed ($SIZE)"
+  log "Backing up pihole-teleporter"
+  local file
+  file=$(docker exec -w /tmp pihole sh -c 'rm -f /tmp/*_teleporter_*.zip; pihole-FTL --teleporter >/dev/null 2>&1; ls /tmp/*_teleporter_*.zip')
+  docker cp "pihole:$file" "$BACKUP_DIR/pihole-teleporter.zip" >/dev/null
+  docker exec pihole rm -f "$file"
+  log "pihole-teleporter completed ($(du -sh "$BACKUP_DIR/pihole-teleporter.zip" | awk '{print $1}'))"
 }
 
 log "========== BACKUP START =========="
 
-backup_folder "pihole" "$HOMELAB_DIR/data/pihole/etc-pihole"
-backup_folder "nginx" "$HOMELAB_DIR/data/nginx" "--exclude=*/logs/*"
-backup_folder "nginx-letsencrypt" "$HOMELAB_DIR/data/nginx-letsencrypt"
-backup_folder "uptime-kuma" "$HOMELAB_DIR/data/uptime-kuma"
-backup_folder "netalertx" "$HOMELAB_DIR/data/netalertx"
-backup_folder "tailscale" "$HOMELAB_DIR/data/tailscale"
-backup_folder "unbound" "$HOMELAB_DIR/data/unbound"
-backup_folder "crowdsec-data" "$HOMELAB_DIR/data/crowdsec/data"
-backup_folder "crowdsec-config" "$HOMELAB_DIR/data/crowdsec/config"
+backup_pihole_teleporter
+backup_folder "pihole"            "$DATA/pihole/etc-pihole" "" \
+  "--exclude=*.db" "--exclude=*.db-*" "--exclude=*.db.*" "--exclude=*.zip" "--exclude=*.log*" \
+  "--exclude=*/listsCache/*"
+backup_folder "nginx"             "$DATA/nginx" "" "--exclude=*/logs/*"
+backup_folder "nginx-letsencrypt" "$DATA/nginx-letsencrypt" ""
+backup_folder "uptime-kuma"       "$DATA/uptime-kuma" "uptime-kuma"
+backup_folder "netalertx"         "$DATA/netalertx" "NetAlertX"
+backup_folder "tailscale"         "$DATA/tailscale" ""
+backup_folder "unbound"           "$DATA/unbound" ""
+backup_folder "omada"             "$DATA/omada/data" "" \
+  "--exclude=*/device-firmware/*" "--exclude=*/diagnostic.data/*" "--exclude=*/WiredTigerPreplog.*"
+backup_folder "beszel"            "$DATA/beszel/hub" "beszel"
+backup_folder "backrest-config"   "$DATA/backrest/config" ""
+backup_folder "crowdsec-config"   "$DATA/crowdsec/config" ""
+cp "$HOMELAB_DIR/.env" "$BACKUP_DIR/env" && chmod 600 "$BACKUP_DIR/env"
 
 log "Verifying archives"
 for archive in "$BACKUP_DIR"/*.tar.gz; do
-  if ! sudo tar -tzf "$archive" >/dev/null 2>&1; then
+  if ! tar -tzf "$archive" >/dev/null 2>&1; then
     log "CORRUPT: $(basename "$archive")"
-    "$HOMELAB_DIR/scripts/telegram.sh" "❌ Backup CORRUPT: $(basename "$archive") on rpi" || true
+    "$SCRIPT_DIR/telegram.sh" "❌ Backup CORRUPT: $(basename "$archive") on rpi" || true
     exit 1
   fi
 done
 log "All archives OK"
 
 log "Generating checksums"
-(cd "$BACKUP_DIR" && sha256sum ./*.tar.gz > checksums.sha256)
+(cd "$BACKUP_DIR" && sha256sum ./*.tar.gz ./*.zip > checksums.sha256)
+
+# backups/current = newest backup (hard links, no extra space) — the path Backrest backs up
+rm -rf "$BACKUP_ROOT/current"   # a partial copy from a failed run is replaced too
+cp -al "$BACKUP_DIR" "$BACKUP_ROOT/current"
 
 log "Cleaning old backups older than $BACKUP_RETENTION_DAYS days"
-
-find "$BACKUP_ROOT" \
-  -maxdepth 1 \
-  -type d \
-  -mtime +"$BACKUP_RETENTION_DAYS" \
-  -exec rm -rf {} \;
+find "$BACKUP_ROOT" -mindepth 1 -maxdepth 1 -type d -name '20*' \
+  -mtime +"$BACKUP_RETENTION_DAYS" -exec rm -rf {} \;
 
 TOTAL=$(du -sh "$BACKUP_DIR" | awk '{print $1}')
 
@@ -108,16 +152,7 @@ echo ""
 echo "Backup completed:"
 echo "$BACKUP_DIR"
 
-"$HOMELAB_DIR/scripts/telegram.sh" "✅ Backup completed on rpi
+"$SCRIPT_DIR/telegram.sh" "✅ Backup completed on rpi
 📦 Size: $TOTAL
-📁 Path: $BACKUP_DIR"
-
-# Optional: offsite sync via rclone (configure rclone first)
-if command -v rclone &>/dev/null && rclone listremotes 2>/dev/null | grep -q .; then
-  log "Syncing to offsite (rclone)"
-  if rclone sync "$BACKUP_DIR" "offsite:homelab-backups/$DATE" >> "$LOG_FILE" 2>&1; then
-    log "Offsite sync completed"
-  else
-    log "Offsite sync FAILED (check rclone config)"
-  fi
-fi
+📁 Path: $BACKUP_DIR
+☁️ Offsite copy: Backrest at 03:30" >/dev/null
