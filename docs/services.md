@@ -25,6 +25,6 @@ Canonical list: [`scripts/services.sh`](../scripts/services.sh). Versions: [`ver
 | Uptime Kuma | `http://192.168.0.101:3001` |
 | NetAlertX | `http://192.168.0.101:20211` |
 | Omada | `https://192.168.0.101:8043` |
-| Backrest | `http://192.168.0.101:9898` |
+| Backrest | SSH tunnel only: `ssh -L 9898:127.0.0.1:9898 pirpi` → `http://localhost:9898` |
 | Beszel | `http://192.168.0.101:8090` |
 | homelab-agent status | `http://192.168.0.101:9101/status` |
