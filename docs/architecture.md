@@ -82,7 +82,7 @@ phone (mobile data) ──► Tailscale ──► rpi-tailscale (subnet router) 
 every minute   homelab-agent runs 10 checks ──► alert after 3 failures · reminder 12 h · recovery
                └─ heartbeat ──► Uptime Kuma push monitor (alerts if the agent stops)
 09:00          homelab-agent daily report ──► Telegram
-01:00          update.sh: git pull → homelab-agent updates (Docker Hub) → backup → update → health check → rollback → report
+01:00          update.sh: git fetch (report new commits, never auto-pull) → homelab-agent updates (Docker Hub) → backup → update → health check → rollback → report
 04:30          reboot, only if an OS update requires it (unattended-upgrades)
 continuous     Beszel agent ──► Beszel hub (history and graphs)
 ```

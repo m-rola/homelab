@@ -148,7 +148,7 @@ last backup 2026-11-29 05:36 (1m0s ago)
 | What | How | When |
 |---|---|---|
 | **Container images** (Pi-hole, NPM, Kuma, …) | `homelab-agent updates` checks Docker Hub for every image in [`versions.env`](versions.env): the newest patch/minor (≥ 3 days old) goes to `versions.auto.env` (overrides `versions.env`); majors are reported once | 01:00 |
-| ↳ on the Pi | `update.sh`: `git pull` → `homelab-agent updates` → only services whose image changed → **backup** → pull & restart one by one → **wait until healthy** → if not, **roll back** to the previous version and pin it in `versions.local.env` → Telegram report | 01:00 |
+| ↳ on the Pi | `update.sh`: `git fetch` (new commits are only *reported* — you pull them yourself) → `homelab-agent updates` → only services whose image changed → **backup** → pull & restart one by one → **wait until healthy** → if not, **roll back** to the previous version and pin it in `versions.local.env` → Telegram report | 01:00 |
 | **OS packages** (Debian, Raspberry Pi kernel/firmware, Docker Engine) | `unattended-upgrades` ([config](config/apt/52homelab-unattended-upgrades)) | ~06:00 |
 | **Reboot** | only when an update requires it | 04:30 |
 | **homelab-agent** | bump `HOMELAB_AGENT_VERSION`, then `make install-agent` (needs sudo); the nightly report says when a newer one is wanted | manual |
@@ -207,6 +207,7 @@ Real incidents from this setup, and what changed because of them:
 | **Slow browsing on mobile through Tailscale** | the tailnet DNS server pointed at the IP of the deleted old node | DNS set to the new node; node IP worth pinning in the admin panel |
 | **SSH from the Pi to the VPS hung after connect** | the home router drops packets with a DSCP mark (OpenSSH sets one by default) | `IPQoS none` in the SSH config used by Backrest |
 | **Clock never synchronised** | same router: `systemd-timesyncd` marks NTP packets with DSCP EF and gets no reply; the Pi 5 has no RTC battery | chrony (no DSCP marking), NTP servers by IP |
+| **Nightly `git pull` was a takeover path** (security review) | the Pi ran whatever reached `master` with Docker (root-equivalent) rights, so a compromised GitHub account meant root at home within a day | the Pi only `git fetch`es and reports new commits; pulling is a manual, reviewed step |
 | **Alert spam** | a stateless watchdog repeated the same Telegram message every 5 minutes | alert state with *fail after N*, reminders and recovery messages |
 
 ---

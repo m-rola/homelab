@@ -2,8 +2,10 @@
 set -euo pipefail
 
 # Nightly update (cron 01:00, also `make update`):
-#   1. git pull (your own changes) and `homelab-agent updates`: newer patch/minor image versions
-#      (>= 3 days old) go to versions.auto.env, which overrides versions.env; majors are reported once
+#   1. `homelab-agent updates`: newer patch/minor image versions (>= 3 days old) go to
+#      versions.auto.env, which overrides versions.env; majors are reported once.
+#      The repository is NOT pulled automatically (code from GitHub would run here as root-equivalent):
+#      `git fetch` only checks for new commits and the report says so — you run `git pull` yourself.
 #   2. find services whose running image differs from the wanted one
 #   3. backup.sh first — abort everything if it fails
 #   4. per service: pull, restart, wait until healthy; if not → roll back to the previous version
@@ -27,16 +29,19 @@ log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" | tee -a "$LOG_FILE"; }
 
 trap 'log "Update script error (unexpected)"; "$SCRIPT_DIR/telegram.sh" "❌ Update FAILED on rpi — check $LOG_FILE" >/dev/null 2>&1 || true' ERR
 
-# 1. Pull first, then run the *new* version of this script (bash reads scripts while running).
-if [[ "${1:-}" != "--pulled" ]]; then
-  log "========== UPDATE START =========="
-  if git -C "$HOMELAB_DIR" pull --ff-only -q >>"$LOG_FILE" 2>&1; then
-    log "Repository at $(git -C "$HOMELAB_DIR" log --oneline -1)"
-  else
-    log "git pull failed — continuing with the local checkout"
-    "$SCRIPT_DIR/telegram.sh" "⚠️ rpi update: git pull failed (local changes?) — using the local versions.env" >/dev/null 2>&1 || true
+log "========== UPDATE START =========="
+
+# 1. New commits on GitHub? Only fetched (no code from the network is executed) and reported.
+NEW_COMMITS=""
+if git -C "$HOMELAB_DIR" fetch -q origin >>"$LOG_FILE" 2>&1; then
+  upstream=$(git -C "$HOMELAB_DIR" rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null || echo origin/master)
+  count=$(git -C "$HOMELAB_DIR" rev-list --count "HEAD..$upstream" 2>/dev/null || echo 0)
+  if (( count > 0 )); then
+    NEW_COMMITS="📥 $count new commit(s) in the repository — review and run: cd $HOMELAB_DIR && git pull
+$(git -C "$HOMELAB_DIR" log --format='  • %s' -3 "HEAD..$upstream")"
   fi
-  exec bash "$SCRIPT_DIR/update.sh" --pulled
+else
+  log "git fetch failed (offline?) — skipping the repository check"
 fi
 
 # shellcheck source=scripts/services.sh
@@ -51,6 +56,7 @@ set_env_args() {
 }
 
 REPORT=()
+[[ -n "$NEW_COMMITS" ]] && REPORT+=("$NEW_COMMITS")
 
 # 1b. Newer image versions — exit 0: fine, 1: some images could not be checked (others still
 # updated), 2+: nothing was decided (files unreadable, agent too old)
