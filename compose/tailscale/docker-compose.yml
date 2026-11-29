@@ -7,6 +7,7 @@ services:
     environment:
       - TS_AUTHKEY=${TS_AUTHKEY}
       - TS_STATE_DIR=/var/lib/tailscale
+      - TS_AUTH_ONCE=true   # log in only when there is no saved login; an expired TS_AUTHKEY no longer causes a restart loop
       - TS_HOSTNAME=rpi-tailscale
       - TS_USERSPACE=false
       # 192.168.0.0/24 — main LAN; 192.168.1.0/24 — secondary VLAN/AP subnet
