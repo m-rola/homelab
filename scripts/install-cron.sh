@@ -9,7 +9,7 @@ CRON_FILE="/tmp/homelab-cron"
 mkdir -p "$HOMELAB_DIR/logs"
 
 # Read backup schedule from .env if set, otherwise use default
-BACKUP_CRON="${BACKUP_CRON:-$(grep -E '^BACKUP_CRON=' "$HOMELAB_DIR/.env" 2>/dev/null | cut -d= -f2- | head -1)}"
+BACKUP_CRON="${BACKUP_CRON:-$(grep -E '^BACKUP_CRON=' "$HOMELAB_DIR/.env" 2>/dev/null | cut -d= -f2- | head -1 || true)}"
 BACKUP_CRON="${BACKUP_CRON:-0 2 * * *}"
 
 crontab -l 2>/dev/null > "$CRON_FILE" || true
@@ -52,7 +52,12 @@ crontab -l
 
 # --- Logrotate ---
 LOGROTATE_CONF="/etc/logrotate.d/homelab"
-if command -v logrotate &>/dev/null; then
+if ! command -v logrotate &>/dev/null; then
+  echo "logrotate not found — skipping"
+elif ! sudo -n true 2>/dev/null; then
+  [ -f "$LOGROTATE_CONF" ] && echo "Logrotate already installed: $LOGROTATE_CONF" \
+    || echo "Logrotate NOT installed: sudo needs a password — run make install from an interactive shell"
+else
   sudo tee "$LOGROTATE_CONF" > /dev/null <<LOGROTATE
 ${HOMELAB_DIR}/logs/*.log {
     daily
@@ -64,6 +69,4 @@ ${HOMELAB_DIR}/logs/*.log {
 }
 LOGROTATE
   echo "Logrotate installed: $LOGROTATE_CONF"
-else
-  echo "logrotate not found — skipping"
 fi
