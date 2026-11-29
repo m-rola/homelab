@@ -130,9 +130,6 @@ https://grafana.example.com
 - add it to `scripts/services.sh` (start / stop / update use this list)
 - add its version to `versions.env` (`GRAFANA_VERSION=11.3.0`) and use it in the compose file as
   `image: grafana/grafana:${GRAFANA_VERSION}` — `homelab-agent updates` then keeps it current automatically
-  # renovate: datasource=docker depName=grafana/grafana
-  GRAFANA_VERSION=11.3.0
-  ```
 - add the container name to `expect_running` in `config/homelab-agent.yaml`, then `make install-agent`
 
 ---
