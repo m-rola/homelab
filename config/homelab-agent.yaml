@@ -16,6 +16,7 @@ alerts:
 
 report:
   at: "09:00"
+  unattended_log: /var/log/unattended-upgrades/unattended-upgrades.log   # OS updates in the report
 
 heartbeat:
   # Uptime Kuma "Push" monitor URL (contains a token — set it only in /etc/homelab-agent/config.yaml)
