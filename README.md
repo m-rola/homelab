@@ -48,7 +48,7 @@
 | [Omada Controller](https://github.com/mbentley/docker-omada-controller) | TP-Link access point management | :8043 |
 | [Backrest](https://github.com/garethgeorge/backrest) | restic with a UI — offsite backups to the VPS | 127.0.0.1:9898 (SSH tunnel) |
 | [Beszel](https://github.com/henrygd/beszel) | Metrics hub + agent | :8090 |
-| [homelab-agent](https://github.com/m-rola/homelab-agent) | Health checks, alerts, daily report (systemd, not a container) | :9101 `/status` |
+| [homelab-agent](https://github.com/m-rola/homelab-agent) | Health checks, alerts, daily report (systemd, not a container) | 127.0.0.1:9101 `/status` |
 | ~~[CrowdSec](https://crowdsec.net)~~ | Disabled — no inbound internet traffic to analyse; compose kept | — |
 
 **Hardware:** Raspberry Pi 5 · 8 GB RAM · USB SSD (110 GB) · Ethernet
@@ -273,6 +273,7 @@ Most scripts are exposed as `make` targets — `make help` lists them.
 | `make update` | `update.sh` | backup → pull → restart, per service; aborts if the backup fails |
 | `make backup` | `backup.sh` | consistent local backup now |
 | — | `restore.sh` | restore a backup (archives, Pi-hole Teleporter import, gravity rebuild) |
+| `make install-sudo` | `install-sudo.sh` | backup tar helper + its single passwordless sudo rule |
 | `make install-agent` | `install-agent.sh` | install / upgrade homelab-agent (release download + checksum, systemd) |
 | `make agent-status` | — | run all agent checks now |
 | `make check-updates` | — | show newer image versions (dry run) |
@@ -306,6 +307,9 @@ restore `.env`, restore data, `make install-agent && make install`, verify with 
 - **Offsite account is minimal** — chrooted, SFTP-only user on the VPS with a key restricted to that use; data encrypted by restic before it leaves the Pi
 - **Least privilege** — one `.env`, gitignored; every container gets only its variables; `no-new-privileges` and resource limits on every service; the agent runs as a hardened systemd unit (read-only system)
 - **Firewall** — UFW is off by choice (no inbound traffic); `setup-firewall.sh` is the supported way to enable it with Docker
+- **Admin UIs are not open to the LAN by default** — Backrest (holds the restic password, can delete backups) and the agent's `/status` listen on `127.0.0.1` only (SSH tunnel); NetAlertX requires a password; VNC and rpcbind are off (the LAN has IoT devices)
+- **Offsite history the Pi cannot delete** — the VPS keeps daily root-only copies of the restic repository outside the SFTP chroot (30 days)
+- **Nothing from GitHub runs unreviewed** — the nightly job only `git fetch`es; you pull. The only passwordless sudo is a root-owned tar helper restricted to `data/` (plain `tar` can execute commands)
 - **CrowdSec** — disabled for the same reason; compose and config kept for when a port is ever exposed
 
 ## Project structure

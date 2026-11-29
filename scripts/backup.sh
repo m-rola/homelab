@@ -33,10 +33,10 @@ BACKUP_DIR="$BACKUP_ROOT/$DATE"
 LOG_FILE="$HOMELAB_DIR/logs/backup.log"
 mkdir -p "$HOMELAB_DIR/logs"
 
-if ! sudo -n tar --version >/dev/null 2>&1; then
-  echo "ERROR: sudo requires a password — backup cannot run unattended."
-  echo "Fix: sudo visudo and add:"
-  echo "  $(whoami) ALL=(ALL) NOPASSWD: /usr/bin/tar"
+TAR_HELPER=/usr/local/sbin/homelab-tar
+if ! sudo -n "$TAR_HELPER" --check >/dev/null 2>&1; then
+  echo "ERROR: $TAR_HELPER is not allowed without a password — backup cannot run unattended."
+  echo "Fix: sudo bash $SCRIPT_DIR/install-sudo.sh   (or: make install-sudo)"
   exit 1
 fi
 
@@ -70,12 +70,7 @@ backup_folder() {
   # sudo only reads the data; the archive is written by this user (hard links in backups/current
   # are not allowed to files owned by root when fs.protected_hardlinks=1)
   set +e
-  sudo tar \
-    --warning=no-file-changed \
-    -cf - \
-    "$@" \
-    -C "$(dirname "$source")" \
-    "$(basename "$source")" | gzip --rsyncable > "$BACKUP_DIR/$name.tar.gz"
+  sudo -n "$TAR_HELPER" "$source" "$@" | gzip --rsyncable > "$BACKUP_DIR/$name.tar.gz"
   local tar_exit=${PIPESTATUS[0]}
   set -e
   resume

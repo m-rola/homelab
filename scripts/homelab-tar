@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Root-owned helper — the ONLY command the homelab user may run with sudo without a password.
+# Installed to /usr/local/sbin/homelab-tar by scripts/install-sudo.sh (DATA_ROOT is set there).
+#
+# Writes an uncompressed tar stream of ONE directory inside the homelab data directory to stdout:
+#   sudo -n /usr/local/sbin/homelab-tar <dir under data/> [--exclude=PATTERN ...]
+#   sudo -n /usr/local/sbin/homelab-tar --check
+# Replaces "NOPASSWD: /usr/bin/tar": plain tar can run commands (--to-command, --checkpoint-action),
+# so a passwordless tar was a passwordless root shell.
+
+DATA_ROOT="@DATA_ROOT@"
+
+[[ "${1:-}" == "--check" ]] && { echo ok; exit 0; }
+[[ $# -ge 1 ]] || { echo "usage: homelab-tar <dir under $DATA_ROOT> [--exclude=PATTERN ...]" >&2; exit 2; }
+
+src=$(realpath -e -- "$1") || exit 2
+shift
+case "$src/" in
+  "$DATA_ROOT"/*/*|"$DATA_ROOT"/*/) ;;
+  *) echo "homelab-tar: refusing $src (not a directory inside $DATA_ROOT)" >&2; exit 2 ;;
+esac
+[[ -d "$src" ]] || { echo "homelab-tar: $src is not a directory" >&2; exit 2; }
+
+excludes=()
+for arg in "$@"; do
+  case "$arg" in
+    --exclude=*) excludes+=("$arg") ;;
+    *) echo "homelab-tar: refusing argument $arg (only --exclude=PATTERN)" >&2; exit 2 ;;
+  esac
+done
+
+exec /usr/bin/tar --warning=no-file-changed "${excludes[@]}" -cf - -C "$(dirname "$src")" -- "$(basename "$src")"

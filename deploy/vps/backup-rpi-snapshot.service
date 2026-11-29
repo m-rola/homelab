@@ -1,0 +1,8 @@
+[Unit]
+Description=Root-only daily copy of the Pi's restic repository (protects offsite history)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/backup-rpi-snapshot
+Nice=10
+IOSchedulingClass=idle

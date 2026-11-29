@@ -64,6 +64,32 @@ Log out and in again so the docker group applies.
    ```
    (Or start Backrest first — `make start` — add the repository in its UI and use *Restore*.)
 
+### Offsite history on the VPS
+
+The Pi's SFTP account can delete the live restic repository, so the VPS keeps its own dated,
+root-only copies outside the chroot: `/srv/backup-snapshots/rpi/<date>/` (daily 06:00 UTC, 30 days;
+`deploy/vps/` in this repository — script, service and timer). If the live repository was wiped:
+
+```bash
+ssh <admin>@<vps>
+sudo ls /srv/backup-snapshots/rpi/
+sudo rsync -a /srv/backup-snapshots/rpi/<date>/ /srv/sftp/backup-rpi/restic/
+sudo chown -R backup-rpi:backup-rpi /srv/sftp/backup-rpi/restic
+```
+
+Install on a new VPS: copy `deploy/vps/backup-rpi-snapshot.sh` to `/usr/local/sbin/backup-rpi-snapshot`
+(root, 750), the `.service` and `.timer` to `/etc/systemd/system/`, then
+`systemctl enable --now backup-rpi-snapshot.timer`.
+
+### Rotating the restic password
+
+```bash
+docker exec -e RESTIC_PASSWORD=<old> backrest restic -r sftp:ovh-backup:/restic key add   # new password
+# Backrest UI → repository → password; .env → BACKREST_RESTIC_PASSWORD; password manager
+docker exec -e RESTIC_PASSWORD=<new> backrest restic -r sftp:ovh-backup:/restic key list
+docker exec -e RESTIC_PASSWORD=<new> backrest restic -r sftp:ovh-backup:/restic key remove <old-id>
+```
+
 ## 3. Secrets
 
 ```bash
