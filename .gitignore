@@ -41,3 +41,4 @@ credentials*
 Thumbs.db
 
 *.tar.gz
+.env.restored

@@ -125,23 +125,30 @@ https://grafana.example.com
 
 ---
 
-# 8. Add Backup Support
+# 8. Register the service
 
-Update:
-
-```text
-scripts/backup.sh
-```
-
-Add:
-
-```bash
-backup_folder "grafana" "$HOMELAB_DIR/data/grafana"
-```
+- add it to `scripts/services.sh` (start / stop / update use this list)
+- add its version to `versions.env` (`GRAFANA_VERSION=…`) — Diun will announce new versions automatically
+- add the container name to `expect_running` in `config/homelab-agent.yaml`, then `make install-agent`
 
 ---
 
-# 9. Add Healthcheck
+# 9. Add Backup Support
+
+In `scripts/backup.sh` (third argument: a container to pause while its data is archived — use it for SQLite
+or other databases; empty for plain config):
+
+```bash
+backup_folder "grafana" "$DATA/grafana" "grafana"
+```
+
+Exclude anything that can be downloaded or rebuilt (caches, logs, firmware) with `"--exclude=…"`
+arguments, and add a matching `case` entry to `scripts/restore.sh`.
+The offsite copy (Backrest) picks the new archive up automatically.
+
+---
+
+# 10. Add Healthcheck
 
 Example:
 
@@ -151,18 +158,22 @@ healthcheck:
   interval: 30s
   timeout: 10s
   retries: 5
+  start_period: 30s
 ```
+
+homelab-agent alerts when the container turns `unhealthy`. Optionally add an Uptime Kuma monitor
+for its URL (availability history).
 
 ---
 
-# 10. Add Documentation
+# 11. Add Documentation
 
 Update:
 
 - docs/services.md
-- docs/network.md
-- architecture diagram
-- README if needed
+- docs/network.md (port, proxy host)
+- docs/architecture.md (diagram)
+- README (stack table)
 
 ---
 
@@ -217,6 +228,8 @@ Avoid exposing admin ports to entire LAN unless necessary.
 | Reverse proxy works | ☐ |
 | SSL works | ☐ |
 | Local DNS works | ☐ |
-| Backup configured | ☐ |
+| In `services.sh`, `versions.env` | ☐ |
+| In agent `expect_running` | ☐ |
+| Backup + restore case configured | ☐ |
 | Docs updated | ☐ |
 

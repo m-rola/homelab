@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Restores a backup made by backup.sh into data/ and starts the services.
+#   scripts/restore.sh             — choose a backup from backups/
+# Offsite copy (VPS): restore the snapshot of backups/current in the Backrest UI (:9898)
+# or with restic into backups/<name>/ first — see docs/disaster-recovery.md.
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOMELAB_DIR="$(dirname "$SCRIPT_DIR")"
 DATA_DIR="$HOMELAB_DIR/data"
@@ -91,6 +96,21 @@ for archive in "${ARCHIVES[@]}"; do
       sudo tar -xzf "$archive" -C "$DATA_DIR"
       ;;
 
+    omada.tar.gz)
+      mkdir -p "$DATA_DIR/omada"
+      sudo tar -xzf "$archive" -C "$DATA_DIR/omada"
+      ;;
+
+    beszel.tar.gz)
+      mkdir -p "$DATA_DIR/beszel"
+      sudo tar -xzf "$archive" -C "$DATA_DIR/beszel"
+      ;;
+
+    backrest-config.tar.gz)
+      mkdir -p "$DATA_DIR/backrest"
+      sudo tar -xzf "$archive" -C "$DATA_DIR/backrest"
+      ;;
+
     crowdsec-data.tar.gz|crowdsec-config.tar.gz)
       mkdir -p "$DATA_DIR/crowdsec"
       sudo tar -xzf "$archive" -C "$DATA_DIR/crowdsec"
@@ -105,6 +125,25 @@ done
 echo ""
 echo "Starting services..."
 "$SCRIPT_DIR/start-all.sh"
+
+# Pi-hole: lists, groups, allow/deny domains and local DNS come from the Teleporter export
+# (the large databases are not in the backup); gravity is then rebuilt from the lists.
+if [[ -f "$BACKUP_DIR/pihole-teleporter.zip" ]]; then
+  echo "Importing Pi-hole settings (Teleporter) and rebuilding gravity..."
+  for _ in $(seq 1 30); do
+    docker exec pihole true 2>/dev/null && break
+    sleep 2
+  done
+  docker cp "$BACKUP_DIR/pihole-teleporter.zip" pihole:/tmp/teleporter.zip
+  docker exec pihole pihole-FTL --teleporter /tmp/teleporter.zip
+  docker exec pihole rm -f /tmp/teleporter.zip
+  docker exec pihole pihole -g >/dev/null || echo "  gravity update failed — run: docker exec pihole pihole -g"
+fi
+
+if [[ -f "$BACKUP_DIR/env" && ! -s "$HOMELAB_DIR/.env.restored" ]]; then
+  cp "$BACKUP_DIR/env" "$HOMELAB_DIR/.env.restored" && chmod 600 "$HOMELAB_DIR/.env.restored"
+  echo "The backup's .env was saved as .env.restored — compare it with .env (diff .env .env.restored)."
+fi
 
 echo ""
 echo "Restore completed."

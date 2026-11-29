@@ -1,97 +1,101 @@
-# Architecture Diagram
+# Architecture
+
+One Raspberry Pi 5 (`192.168.0.101`) runs every service in Docker Compose, plus the
+[homelab-agent](https://github.com/m-rola/homelab-agent) as a systemd service.
+Nothing is port-forwarded on the router; remote access goes through Tailscale.
 
 ```mermaid
 flowchart TD
-    Client[LAN / Wi-Fi Clients]
-    Router[Router / DHCP]
-    RPi[Raspberry Pi<br/>192.168.0.101]
+    Clients[LAN / Wi-Fi clients]
+    APs[TP-Link access points]
+    Phone[Phone / laptop away from home]
 
-    Client --> Router
-    Router --> RPi
-
-    subgraph RPi_Homelab[Raspberry Pi Homelab]
-        PiHole[Pi-hole<br/>DNS :53<br/>Admin :8080]
-        Unbound[Unbound<br/>DNS resolver :5335]
-        NPM[Nginx Proxy Manager<br/>HTTP :80<br/>HTTPS :443<br/>Admin :8181]
-        Kuma[Uptime Kuma<br/>:3001]
-        NetAlertX[NetAlertX<br/>:20211]
-        CrowdSec[CrowdSec<br/>NPM log analysis]
-        Tailscale[Tailscale<br/>Remote VPN]
+    subgraph RPi[Raspberry Pi 5 · 192.168.0.101]
+        TS[Tailscale<br/>subnet router 192.168.0.0/24, 192.168.1.0/24]
+        PiHole[Pi-hole<br/>DNS :53 · UI :8080]
+        Unbound[Unbound<br/>:5335]
+        NPM[Nginx Proxy Manager<br/>:80 · :443 · UI :8181]
+        Kuma[Uptime Kuma :3001]
+        NetAlertX[NetAlertX :20211]
+        Omada[Omada Controller :8043]
+        Beszel[Beszel hub :8090 + agent]
+        Diun[Diun]
+        Backrest[Backrest :9898]
+        Agent[homelab-agent<br/>systemd · /status :9101]
+        BackupSh[backup.sh · cron 02:00]
     end
 
-    Client -->|DNS| PiHole
-    PiHole -->|Upstream DNS| Unbound
-    Unbound --> Internet[Internet]
+    VPS[(VPS<br/>restic repository<br/>SFTP-only account)]
+    Telegram[Telegram]
+    Root[Root / TLD DNS servers]
 
-    Client -->|HTTPS *.example.com| NPM
+    Clients -->|DNS| PiHole -->|upstream| Unbound -->|recursive| Root
+    Clients -->|HTTPS *.example.com| NPM
+    NPM --> Kuma & NetAlertX & PiHole
+    Phone -->|WireGuard| TS -->|LAN routes, DNS| PiHole
+    Omada --- APs
 
-    NPM --> Kuma
-    NPM --> NetAlertX
-    NPM --> PiHole
-    NPM --> NPMAdmin[NPM Admin UI]
-
-    CrowdSec -->|reads logs| NPM
-    Tailscale --> RPi
+    BackupSh -->|backups/current| Backrest -->|encrypted, 03:30| VPS
+    Agent -->|Docker API, DNS, Backrest API,<br/>tailscale0, disk, temperature| RPi
+    Agent -->|alerts, daily report 09:00| Telegram
+    Agent -->|heartbeat every minute| Kuma
+    Backrest -->|success / failure| Telegram
+    Diun -->|new image versions| Telegram
 ```
 
-## DNS Flow
+## Flows
+
+### DNS
 
 ```text
-Client
-  -> Pi-hole 192.168.0.101:53
-  -> Unbound 192.168.0.101:5335
-  -> Internet
+LAN client ──► Pi-hole :53 ──► Unbound :5335 ──► root / TLD / authoritative servers
+                  │
+                  └─ local records (config/pihole-custom-dns.list) answer *.example.com with 192.168.0.101
 ```
 
-## HTTPS Flow
+Through Tailscale the same path is used: the tailnet's DNS server is the Pi's Tailscale address,
+so ad-blocking also works on mobile data. Only DNS goes home — web traffic leaves from the phone.
+
+### HTTPS on the LAN
 
 ```text
-Client
-  -> https://service.example.com
-  -> Nginx Proxy Manager
-  -> internal service on Raspberry Pi
+client ──► https://status.example.com ──► NPM :443 (wildcard Let's Encrypt, DNS-01) ──► service
 ```
 
-## Diagram
-                         ┌──────────────────────┐
-                         │      Internet         │
-                         └──────────┬───────────┘
-                                    │
-                         ┌──────────▼───────────┐
-                         │       Unbound         │
-                         │     DNS :5335         │
-                         └──────────▲───────────┘
-                                    │
-                         ┌──────────┴───────────┐
-                         │       Pi-hole         │
-                         │ DNS :53 / UI :8080    │
-                         └──────────▲───────────┘
-                                    │
-┌──────────────────────┐            │
-│   LAN / Wi-Fi Client │────────────┘
-└──────────┬───────────┘
-           │ HTTPS *.example.com
-           ▼
-┌────────────────────────────────────────────────────────────┐
-│                 Raspberry Pi / Homelab                     │
-│                    192.168.0.101                            │
-│                                                            │
-│  ┌──────────────────────────────────────────────────────┐  │
-│  │              Nginx Proxy Manager                     │  │
-│  │        :80 / :443 / admin :8181                      │  │
-│  └───────┬──────────────┬──────────────┬───────────────┘  │
-│          │              │              │                  │
-│          ▼              ▼              ▼                  │
-│  ┌─────────────┐ ┌─────────────┐ ┌─────────────┐          │
-│  │ Uptime Kuma │ │  NetAlertX  │ │   Pi-hole   │          │
-│  │    :3001    │ │    :20211   │ │    :8080    │          │
-│  └─────────────┘ └─────────────┘ └─────────────┘          │
-│                                                            │
-│  ┌─────────────┐                 ┌─────────────┐          │
-│  │  CrowdSec   │◄── NPM logs ────│  NPM logs   │          │
-│  └─────────────┘                 └─────────────┘          │
-│                                                            │
-│  ┌─────────────┐                                          │
-│  │  Tailscale  │  Remote VPN access                       │
-│  └─────────────┘                                          │
-└────────────────────────────────────────────────────────────┘
+### Remote access
+
+```text
+phone (mobile data) ──► Tailscale ──► rpi-tailscale (subnet router) ──► 192.168.0.x
+```
+
+### Backups
+
+```text
+02:00  backup.sh   data/ ──► backups/<date>/*.tar.gz  (+ hard links in backups/current/)
+03:30  Backrest    backups/current ──► restic (encrypted, deduplicated) ──► VPS over SFTP
+                   retention 7 daily · 4 weekly · 6 monthly; Telegram on success and failure
+```
+
+### Monitoring
+
+```text
+every minute   homelab-agent runs 10 checks ──► alert after 3 failures · reminder 12 h · recovery
+               └─ heartbeat ──► Uptime Kuma push monitor (alerts if the agent stops)
+09:00          homelab-agent daily report ──► Telegram
+08:00          Diun checks registries for new tags ──► Telegram
+continuous     Beszel agent ──► Beszel hub (history and graphs)
+```
+
+## Docker networks
+
+- `homelab` (external bridge) — most services; created by `restore.sh` / `provision.sh`
+- `host` — Tailscale (subnet routing), Omada (device discovery), Beszel agent (host metrics)
+
+## Why it looks like this
+
+- **No port forwarding** — the attack surface from the internet is zero; CrowdSec and UFW are therefore off
+  (kept in the repo for the day a port is exposed).
+- **Agent outside Docker** — it must keep working when Docker does not, and it reads host data
+  (`/sys`, `/proc`, interfaces) without extra privileges.
+- **Backups split in two steps** — `backup.sh` knows how to make each service consistent;
+  Backrest/restic only ships finished files, encrypted, with deduplication and retention.

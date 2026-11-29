@@ -172,22 +172,31 @@ docker logs tailscale
 
 ---
 
-## Problem: tailscale up requires flags
+## Problem: Tailscale restarts in a loop / "You are logged out"
 
-Cause:
-Container restarted with missing parameters.
-
-Fix:
-Use all required flags again.
-
-Example:
+Cause: the node was logged out (expired node key, deleted in the admin panel) and the auth key in `.env`
+is expired too. `TS_AUTH_ONCE=true` stops the loop; log in interactively:
 
 ```bash
-tailscale up \
-  --accept-dns=false \
-  --hostname=rpi-tailscale \
-  --advertise-routes=192.168.0.0/24
+cd ~/homelab/compose/tailscale
+TS_AUTHKEY= docker compose --env-file ../../.env --env-file ../../versions.env up -d --force-recreate
+docker logs tailscale 2>&1 | grep login.tailscale.com
 ```
+
+Open the link, approve the subnet routes, disable key expiry for the node.
+
+---
+
+## Problem: slow browsing / DNS timeouts through Tailscale
+
+The tailnet DNS server (admin → DNS → Nameservers) must be the Pi's **current** Tailscale IP
+(`docker exec tailscale tailscale ip -4`). A re-added node gets a new IP.
+
+---
+
+## Problem: firewall warnings in `tailscale status` (iptables)
+
+Raspberry Pi OS uses nftables: `TS_DEBUG_FIREWALL_MODE=nftables` must be set in the compose file.
 
 ---
 
@@ -206,7 +215,7 @@ Verify:
 ## Verify subnet routes
 
 ```bash
-docker logs tailscale | grep advertise-routes
+docker exec tailscale tailscale status --json | grep -A3 PrimaryRoutes
 ```
 
 ---
@@ -248,12 +257,39 @@ docker ps --format 'table {{.Names}}\t{{.Status}}'
 
 ---
 
+# Monitoring Troubleshooting
+
+## Run all checks now
+
+```bash
+make agent-status
+```
+
+## Agent service and logs
+
+```bash
+systemctl status homelab-agent
+journalctl -u homelab-agent -n 50
+curl -s http://127.0.0.1:9101/status
+```
+
+## No Telegram messages
+
+```bash
+homelab-agent -config /etc/homelab-agent/config.yaml test
+```
+
+The token and chat id come from `.env` (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`).
+
+---
+
 # Backup Troubleshooting
 
 ## Verify backups
 
 ```bash
 ls ~/homelab/backups
+cd ~/homelab/backups/current && sha256sum -c checksums.sha256
 ```
 
 ---
@@ -261,7 +297,7 @@ ls ~/homelab/backups
 ## Run manual backup
 
 ```bash
-./scripts/backup.sh
+make backup
 ```
 
 ---
@@ -269,5 +305,18 @@ ls ~/homelab/backups
 ## Verify backup content
 
 ```bash
-tar -tzf backup.tar.gz | head
+tar -tzf ~/homelab/backups/current/uptime-kuma.tar.gz | head
 ```
+
+---
+
+## Offsite backup failed (Backrest)
+
+- Backrest UI (:9898) → plan `homelab` → the failed operation shows the restic log
+- SFTP test from the container:
+  ```bash
+  docker exec backrest sh -c 'echo ls | sftp -b - ovh-backup'
+  ```
+- If SSH hangs after connecting: `IPQoS none` is missing in `data/backrest/ssh/config`
+  (the home router drops DSCP-marked packets)
+- A stale lock after an interruption is removed automatically (`autoUnlock`)

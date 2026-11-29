@@ -1,458 +1,306 @@
 # Raspberry Pi Homelab
 
-![Docker](https://img.shields.io/badge/Docker_Compose-2496ED?style=flat-square&logo=docker&logoColor=white)
-![Raspberry Pi](https://img.shields.io/badge/Raspberry_Pi_4-C51A4A?style=flat-square&logo=raspberrypi&logoColor=white)
-![Pi-hole](https://img.shields.io/badge/Pi--hole-96060C?style=flat-square&logo=pihole&logoColor=white)
-![Uptime Kuma](https://img.shields.io/badge/Uptime_Kuma-5CDD8B?style=flat-square&logo=uptimekuma&logoColor=black)
-![CrowdSec](https://img.shields.io/badge/CrowdSec-2196F3?style=flat-square&logoColor=white)
-![Nginx](https://img.shields.io/badge/Nginx_Proxy_Manager-009639?style=flat-square&logo=nginx&logoColor=white)
+![Raspberry Pi 5](https://img.shields.io/badge/Raspberry_Pi_5-C51A4A?style=flat-square&logo=raspberrypi&logoColor=white)
+![Docker Compose](https://img.shields.io/badge/Docker_Compose-2496ED?style=flat-square&logo=docker&logoColor=white)
+![Ansible](https://img.shields.io/badge/Ansible-EE0000?style=flat-square&logo=ansible&logoColor=white)
 ![Tailscale](https://img.shields.io/badge/Tailscale-5452FF?style=flat-square&logo=tailscale&logoColor=white)
-![Backup](https://img.shields.io/badge/Backup-Automated-brightgreen?style=flat-square)
-![Last commit](https://img.shields.io/github/last-commit/rolls01/homelab?style=flat-square)
-![License](https://img.shields.io/github/license/rolls01/homelab?style=flat-square)
+![Pi-hole](https://img.shields.io/badge/Pi--hole-96060C?style=flat-square&logo=pihole&logoColor=white)
+![restic](https://img.shields.io/badge/Offsite_backups-restic-2E7D32?style=flat-square)
+![Go agent](https://img.shields.io/badge/Monitoring-Go_agent-00ADD8?style=flat-square&logo=go&logoColor=white)
+![Last commit](https://img.shields.io/github/last-commit/m-rola/homelab?style=flat-square)
+![License](https://img.shields.io/github/license/m-rola/homelab?style=flat-square)
 
-> Production-style Raspberry Pi homelab built on a Raspberry Pi 4. Monitors the local network, filters DNS, proxies HTTPS traffic, detects intrusions, and backs itself up automatically. Zero public ports — all remote access via Tailscale VPN.
+> A production-style homelab on a single Raspberry Pi 5: network-wide DNS filtering, HTTPS reverse proxy,
+> Wi-Fi controller, metrics, and **encrypted offsite backups** — watched by a small Go agent that reports
+> to Telegram. No port forwarding: remote access only through Tailscale.
 
 ![Uptime Kuma dashboard](screenshots/kuma-dashboard.png)
 
----
-
-## Overview
-
-A fully self-hosted homelab stack running on a single Raspberry Pi 4, built to demonstrate production-style infrastructure engineering on constrained hardware. Covers the full DevOps/SRE lifecycle: OS provisioning, service orchestration, monitoring, alerting, security hardening, backup automation, and documented disaster recovery.
-
-**Design goals:**
-
-- **No public ports** — external access only via Tailscale VPN or HTTPS with wildcard Let's Encrypt certificates
-- **Resilient by design** — automated daily backups, one-command restore, documented RTO of ~1 hour
-- **Observable** — every service has health checks; any anomaly triggers a Telegram alert exactly once; recovery sends a follow-up
-- **Safe to update** — `update.sh` runs `backup.sh` first; a failed backup aborts the entire update
+**Contents:** [Highlights](#highlights) · [Stack](#stack) · [Architecture](#architecture) ·
+[Monitoring](#monitoring--alerting) · [Backups](#backups) · [Lessons learned](#lessons-learned) ·
+[Quick start](#quick-start) · [Configuration](#configuration) · [Scripts](#scripts) ·
+[Restore & DR](#restore--disaster-recovery) · [Security](#security-notes)
 
 ---
 
 ## Highlights
 
-- Automated Docker Compose stack — 7 services with health checks and independent per-service update flow
-- Pi-hole + Unbound — recursive DNS with ad-blocking for the entire LAN, config versioned in Git
-- Uptime Kuma — visual status dashboard with per-service health tracking
-- Stateful Telegram alerting — fires once on incident (disk, temp, unhealthy container, kernel reboot), sends recovery confirmation when resolved
-- CrowdSec — parses Nginx Proxy Manager logs for intrusion detection
-- Nginx Proxy Manager — wildcard Let's Encrypt certs via Cloudflare DNS-01, LAN HTTPS for all services
-- Tailscale VPN — zero-config secure remote access, no port forwarding required
-- Automated backup & restore — daily compressed snapshots of all service data, one-command restore script
-- Pre-update backup gate — `update.sh` refuses to proceed if the backup fails
-- Disaster recovery playbook — full RTO documented, full recovery in ~1 hour
+- **10 Docker Compose services (11 containers)**, one directory each, pinned versions in [`versions.env`](versions.env), health checks and resource limits everywhere
+- **Pi-hole + Unbound** — recursive DNS with ad-blocking for the LAN and, through Tailscale, for the phone on mobile data
+- **Self-monitoring with a Go agent** — [homelab-agent](https://github.com/m-rola/homelab-agent) checks containers, DNS, backup freshness (local *and* offsite), VPN and the host every minute; one Telegram alert per problem, a recovery message, a daily report; its own heartbeat goes to Uptime Kuma
+- **3-2-1-style backups** — nightly consistent local backup (SQLite paused, Pi-hole exported via Teleporter, ~20 MB) and an encrypted, deduplicated **offsite copy over SFTP** with [Backrest](https://github.com/garethgeorge/backrest)/restic
+- **Safe updates** — [Diun](https://github.com/crazy-max/diun) announces new image versions; `make update` takes a backup first and aborts if it fails
+- **Metrics** — [Beszel](https://github.com/henrygd/beszel) for CPU / RAM / disk / temperature / container history
+- **Reproducible** — Ansible provisioning, `provision.sh`, one-command restore, written disaster-recovery playbook
 
 ---
 
 ## Stack
 
 | Service | Role | Port |
-|---------|------|------|
-| [Pi-hole](https://pi-hole.net) | DNS ad-blocking | :53 / :8080 |
-| [Unbound](https://nlnetlabs.nl/projects/unbound/) | Recursive DNS resolver | :5335 |
-| [Nginx Proxy Manager](https://nginxproxymanager.com) | Reverse proxy + SSL | :80 / :443 |
-| [Uptime Kuma](https://github.com/louislam/uptime-kuma) | Service monitoring dashboard | :3001 |
-| [NetAlertX](https://github.com/jokob-sk/NetAlertX) | Network device scanner | :20211 |
-| [CrowdSec](https://crowdsec.net) | Intrusion detection | internal |
-| [Tailscale](https://tailscale.com) | VPN remote access | host |
+|---|---|---|
+| [Pi-hole](https://pi-hole.net) | DNS ad-blocking, local DNS records | :53 · UI :8080 |
+| [Unbound](https://nlnetlabs.nl/projects/unbound/) | Recursive resolver (no upstream provider) | :5335 |
+| [Nginx Proxy Manager](https://nginxproxymanager.com) | Reverse proxy, wildcard Let's Encrypt via DNS-01 | :80 · :443 · UI :8181 |
+| [Uptime Kuma](https://github.com/louislam/uptime-kuma) | Availability dashboard, push monitor for the agent | :3001 |
+| [NetAlertX](https://github.com/jokob-sk/NetAlertX) | New-device detection on the LAN | :20211 |
+| [Tailscale](https://tailscale.com) | Remote access, subnet router for the LAN | host |
+| [Omada Controller](https://github.com/mbentley/docker-omada-controller) | TP-Link access point management | :8043 |
+| [Backrest](https://github.com/garethgeorge/backrest) | restic with a UI — offsite backups to the VPS | :9898 |
+| [Diun](https://github.com/crazy-max/diun) | New image version notifications | — |
+| [Beszel](https://github.com/henrygd/beszel) | Metrics hub + agent | :8090 |
+| [homelab-agent](https://github.com/m-rola/homelab-agent) | Health checks, alerts, daily report (systemd, not a container) | :9101 `/status` |
+| ~~[CrowdSec](https://crowdsec.net)~~ | Disabled — no inbound internet traffic to analyse; compose kept | — |
 
-**Hardware:** Raspberry Pi 4 Model B · 4 GB RAM · USB SSD · Ethernet
+**Hardware:** Raspberry Pi 5 · 8 GB RAM · USB SSD (110 GB) · Ethernet
 
 ---
 
 ## Architecture
 
 ```mermaid
-flowchart TD
-    Client[LAN / Wi-Fi Clients]
-    Router[Router / DHCP]
-    RPi[Raspberry Pi&#10;192.168.0.101]
-
-    Client --> Router
-    Router --> RPi
-
-    subgraph RPi_Homelab[Raspberry Pi Homelab]
-        PiHole[Pi-hole&#10;DNS :53 · Admin :8080]
-        Unbound[Unbound&#10;DNS resolver :5335]
-        NPM[Nginx Proxy Manager&#10;HTTP :80 · HTTPS :443]
-        Kuma[Uptime Kuma&#10;:3001]
-        NetAlertX[NetAlertX&#10;:20211]
-        CrowdSec[CrowdSec&#10;NPM log analysis]
-        Tailscale[Tailscale&#10;Remote VPN]
-        Telegram[Telegram Alerts]
-        Backup[Automated Backups]
+flowchart LR
+    subgraph LAN[Home LAN]
+        Clients[Laptops, phones, IoT]
+        APs[TP-Link access points]
     end
 
-    Client -->|DNS| PiHole
-    PiHole -->|Upstream DNS| Unbound
-    Unbound --> Internet[Internet]
+    Phone[Phone on mobile data] -->|Tailscale| TS
 
-    Client -->|HTTPS *.domain| NPM
-    NPM --> Kuma
-    NPM --> NetAlertX
-    NPM --> PiHole
+    subgraph RPi[Raspberry Pi 5]
+        TS[Tailscale<br/>subnet router]
+        PiHole[Pi-hole :53]
+        Unbound[Unbound :5335]
+        NPM[Nginx Proxy Manager<br/>HTTPS *.domain]
+        Kuma[Uptime Kuma]
+        NetAlertX[NetAlertX]
+        Omada[Omada Controller]
+        Beszel[Beszel]
+        Diun[Diun]
+        Backrest[Backrest / restic]
+        Agent[homelab-agent<br/>Go · systemd]
+        Backup[backup.sh<br/>02:00]
+    end
 
-    CrowdSec -->|reads logs| NPM
-    Kuma -->|alerts| Telegram
-    RPi -->|daily backup| Backup
-    Tailscale --> RPi
+    Clients -->|DNS| PiHole --> Unbound --> Root[Root DNS servers]
+    TS -->|DNS + LAN routes| PiHole
+    Clients -->|HTTPS| NPM --> Kuma & NetAlertX & PiHole
+    Omada --- APs
+
+    Backup -->|backups/current| Backrest -->|SFTP, encrypted, 03:30| VPS[(VPS<br/>restic repository)]
+    Agent -->|checks: Docker API, DNS,<br/>Backrest API, tailscale0| RPi
+    Agent -->|alerts, daily report| Telegram[Telegram]
+    Agent -->|heartbeat| Kuma
+    Diun -->|new versions| Telegram
+    Backrest -->|success / failure| Telegram
 ```
 
 ---
 
-## Monitoring & Alerting
+## Monitoring & alerting
 
-Two complementary scripts run via cron:
+Three layers, each answering a different question:
 
-- **`healthcheck.sh`** (every 5 min) — stateless watchdog; silent when OK, fires Telegram the moment load / disk / temp / DNS / containers cross a threshold
-- **`monitor.sh`** (every 15 min) — stateful; fires exactly once per incident, sends a recovery message when the issue clears
+| Layer | Question | Where |
+|---|---|---|
+| **homelab-agent** | *Is anything broken right now?* — alerts and a daily report | Telegram |
+| **Uptime Kuma** | *Was it available over time?* — plus a push monitor that alerts if the agent itself stops | :3001 |
+| **Beszel** | *How has the host behaved?* — CPU, RAM, disk, temperature, containers | :8090 |
 
-Uptime Kuma provides a visual dashboard for per-service availability history.
+The agent ([source](https://github.com/m-rola/homelab-agent), config: [`config/homelab-agent.yaml`](config/homelab-agent.yaml))
+runs every minute, alerts after 3 failed runs in a row, sends a reminder every 12 h while a problem lasts,
+and a recovery message when it is fixed. State is kept on disk, so a reboot neither repeats nor loses alerts.
 
-| Screenshot | |
+```text
+$ make agent-status
+OK  Offsite backup offsite  last backup 2026-11-29 17:58 (1h22m0s ago)
+OK  Backup local            last backup 2026-11-29 17:58 (1h22m0s ago)
+OK  Disk /                  31% used (72.0 GB free of 109.5 GB)
+OK  DNS 127.0.0.1:53        google.com → 142.250.120.139 in 1 ms
+OK  DNS 127.0.0.1:5335      google.com → 142.250.109.138 in 2 ms
+OK  Containers              11 running, all healthy
+OK  Interface tailscale0    up, 3 address(es)
+OK  Load                    0.20 0.18 0.18 (4 CPUs)
+OK  Reboot                  not needed
+OK  CPU temperature         51.8°C
+```
+
+Example messages:
+
+```text
+🔴 rpi — Offsite backup offsite
+last backup 2026-11-28 03:31 (27h0m0s ago), expected every 26h0m0s
+
+✅ rpi — Offsite backup offsite: OK again (was failing for 2h 5m)
+last backup 2026-11-29 05:36 (1m0s ago)
+```
+
+| Telegram | |
 |---|---|
-| ![Daily Telegram report](screenshots/telegram-report.png) | ![Watchdog alerts](screenshots/watchdog_telegram.png) |
-| ![Service down alert](screenshots/telegram-service-down-alert.png) | ![Backup alert](screenshots/telegram-backup-alert.png) |
+| ![Watchdog alerts](screenshots/watchdog_telegram.png) | ![Backup alert](screenshots/telegram-backup-alert.png) |
+| ![Service down alert](screenshots/telegram-service-down-alert.png) | ![Daily report (previous script version)](screenshots/telegram-report.png) |
 
-### Daily Report Sample
+*Screenshots show the earlier shell-script alerts; the agent's messages have the format above.*
 
-```
-📊 RPi Homelab Report
+---
 
-🖥 Host: rpi
-⏱ Uptime: up 3 days, 14 hours
-🌡 Temp: 47.2°C
-⚙ Load: 0.18, 0.22, 0.20
-💾 RAM: 1.2G/3.7G (2.1G free)
-📀 Disk /: 8.1G/29G (28%)
-🏠 Disk home: 8.1G/29G (28%)
+## Backups
 
-🌐 Network
-eth0: 192.168.x.x
-Latency: 12.4 ms
-System DNS: 127.x.x.x
+| | Local | Offsite |
+|---|---|---|
+| **When** | 02:00 (`scripts/backup.sh`, cron) | 03:30 (Backrest plan `homelab`) |
+| **Where** | `backups/<date>/`, newest also in `backups/current/` | restic repository on a VPS, over SFTP (chrooted, SFTP-only account) |
+| **Retention** | 14 days | 7 daily · 4 weekly · 6 monthly |
+| **Format** | one `.tar.gz` per service (`gzip --rsyncable`) + `checksums.sha256` | encrypted, deduplicated snapshots |
+| **Watched by** | homelab-agent (`backup:local`, max age 26 h) | homelab-agent via the Backrest API (`backrest:offsite`) + Backrest's own Telegram hook |
 
-🐳 Docker (7 running)
-• pihole — Up 3 days (healthy)
-• unbound — Up 3 days (healthy)
-• nginx-proxy-manager — Up 3 days (healthy)
-• uptime-kuma — Up 3 days (healthy)
-• NetAlertX — Up 3 days (healthy)
-• crowdsec — Up 3 days (healthy)
-• tailscale — Up 3 days (healthy)
+**Consistency over size.** Uptime Kuma, NetAlertX and the Beszel hub (SQLite) are *paused* for the few seconds
+their archive takes. Pi-hole is exported with its built-in **Teleporter** (settings, lists, groups, local DNS);
+`gravity.db` (rebuilt from the lists), the query log and downloaded blocklists are skipped, as are Omada's device
+firmware and MongoDB diagnostics. Result: **~20 MB per backup instead of ~880 MB**, and every byte is something
+that cannot be downloaded again.
 
-🧩 Services
-🟢 Pi-hole: healthy
-🟢 Unbound: healthy
-🟢 NPM: healthy
-🟢 Uptime Kuma: healthy
-🟢 NetAlertX: healthy
-🟢 CrowdSec: healthy
-🟢 Tailscale: healthy
-
-🔎 DNS
-Pi-hole: x.x.x.x
-Unbound: x.x.x.x
-
-📡 NetAlertX
-Devices: 24
-
-💾 Backup
-Last: /x/x/x/backups/2026-05-25
-Size: 142M
+```text
+backups/current/
+├── pihole-teleporter.zip   Pi-hole settings, lists, groups, local DNS
+├── pihole.tar.gz           pihole.toml and friends (no databases)
+├── nginx.tar.gz            NPM hosts, users (logs excluded)
+├── nginx-letsencrypt.tar.gz
+├── uptime-kuma.tar.gz      monitors + history (SQLite, consistent)
+├── netalertx.tar.gz
+├── omada.tar.gz            controller database (enable Omada's Auto Backup as well)
+├── beszel.tar.gz · backrest-config.tar.gz · tailscale.tar.gz · unbound.tar.gz · crowdsec-config.tar.gz
+├── env                     copy of .env (mode 600; encrypted offsite)
+└── checksums.sha256
 ```
 
----
-
-## Reverse Proxy
-
-Nginx Proxy Manager handles all LAN HTTPS traffic with wildcard Let's Encrypt certificates issued via Cloudflare DNS-01 challenge. Each service gets its own subdomain; no service is directly exposed.
-
-![Nginx Proxy Manager dashboard](screenshots/nginx-dashboard.png)
+> The restic password (`BACKREST_RESTIC_PASSWORD` in `.env`) must also live outside the Pi — a password manager.
+> Without it the offsite copy cannot be read.
 
 ---
 
-## DNS Infrastructure
+## Lessons learned
 
-Pi-hole provides DNS ad-blocking for the entire LAN. Unbound acts as a local recursive resolver — queries go directly to root servers, bypassing upstream providers. Custom local DNS records are versioned in Git (`.example` template committed, real file gitignored).
+Real incidents from this setup, and what changed because of them:
 
-| Screenshot | |
-|---|---|
-| ![Pi-hole dashboard](screenshots/pihole-dashboard.png) | ![Pi-hole extended stats](screenshots/pihole-dashboard-extended.png) |
-
----
-
-<br/>
-
----
-
-# Technical Documentation
+| Incident | Root cause | Fix |
+|---|---|---|
+| **No backups for 18 days, nobody noticed** | `grep` without a match under `set -o pipefail` silently ended `install-cron.sh`; cron was never installed — and the monitoring was installed by the same script | `\|\| true` on optional lookups; monitoring moved to a separate always-on service (homelab-agent) with an external heartbeat, so *nothing running* is itself an alert |
+| **Tailscale container restarted 56,000 times** | expired auth key; the container retried login on every start | `TS_AUTH_ONCE=true` (log in only without saved state); the agent checks `tailscale0` |
+| **Slow browsing on mobile through Tailscale** | the tailnet DNS server pointed at the IP of the deleted old node | DNS set to the new node; node IP worth pinning in the admin panel |
+| **SSH from the Pi to the VPS hung after connect** | the home router drops packets with a DSCP mark (OpenSSH sets one by default) | `IPQoS none` in the SSH config used by Backrest |
+| **Alert spam** | a stateless watchdog repeated the same Telegram message every 5 minutes | alert state with *fail after N*, reminders and recovery messages |
 
 ---
+
+# Technical documentation
 
 ## Prerequisites
 
-- Raspberry Pi 4 (2 GB RAM minimum, 4 GB recommended)
-- Raspberry Pi OS Lite (64-bit) or Debian/Ubuntu Server
-- Domain name with Cloudflare DNS (for Let's Encrypt wildcard certs)
-- Telegram bot token and chat ID (for alerts)
-- Tailscale account (free tier sufficient)
+- Raspberry Pi 5 (8 GB recommended — Omada alone needs ~1.5 GB) or any arm64/amd64 Debian/Ubuntu box
+- Raspberry Pi OS Lite (64-bit) or Debian/Ubuntu Server, an SSD rather than an SD card
+- Domain on Cloudflare DNS (wildcard Let's Encrypt via DNS-01), Telegram bot, Tailscale account (free tier)
+- For offsite backups: any SSH/SFTP host (a small VPS)
 
----
-
-## Quick Start
-
-### 1. Provision the OS
+## Quick start
 
 ```bash
-git clone git@github.com:YOUR_USER/homelab.git ~/homelab
-cd ~/homelab
-sudo ./provision.sh
-```
+# 1. OS + Docker
+git clone git@github.com:YOUR_USER/homelab.git ~/homelab && cd ~/homelab
+sudo ./provision.sh                     # or: make ansible-provision (from a laptop)
 
-`provision.sh` installs Docker, configures hostname, timezone, SSH, swap, and applies the Docker daemon config.
-
-### 2. Replace the example domain
-
-```bash
+# 2. Secrets and local DNS
+cp .env.example .env && nano .env
+cp config/pihole-custom-dns.list.example config/pihole-custom-dns.list && nano config/pihole-custom-dns.list
 find docs/ -name "*.md" -exec sed -i 's/example\.com/yourdomain.com/g' {} +
-```
 
-### 3. Create `.env`
+# 3. Services
+make start && make status
 
-```bash
-cp .env.example .env
-nano .env
-```
-
-See [Configuration](#configuration) below for a reference of all variables.
-
-### 4. Configure Pi-hole local DNS
-
-```bash
-cp config/pihole-custom-dns.list.example config/pihole-custom-dns.list
-nano config/pihole-custom-dns.list
-```
-
-### 5. Start all services
-
-```bash
-make start
-make status
-```
-
-### 6. Install cron jobs
-
-```bash
+# 4. Monitoring agent (systemd) + cron (backups, updates)
+make install-agent
 make install
 ```
 
-This schedules automated backups, monitoring, and daily reports.
-
----
+Then in the web UIs: Backrest (:9898) — add the SFTP repository and the `homelab` plan
+(SSH config template: [`config/backrest/ssh_config.example`](config/backrest/ssh_config.example));
+Beszel (:8090) — add the local system and put its key into `BESZEL_AGENT_KEY`;
+Uptime Kuma — a *Push* monitor whose URL goes into `heartbeat.url` of `/etc/homelab-agent/config.yaml`.
 
 ## Configuration
 
-All secrets live in a single `.env` file at the repo root. It is gitignored — never commit it.
+All secrets live in a single gitignored `.env`; each container receives only its own variables.
+Full annotated template: [`.env.example`](.env.example).
 
-| Variable | Description |
+| Variable | Used by |
 |---|---|
-| `PIHOLE_PASSWORD` | Pi-hole v6+ web UI / API password |
-| `TS_AUTHKEY` | Tailscale auth key (one-time or reusable) |
-| `TELEGRAM_BOT_TOKEN` | Bot token from @BotFather |
-| `TELEGRAM_CHAT_ID` | Chat ID for alert delivery |
-| `CF_API_TOKEN` | Cloudflare scoped API token (Zone → DNS → Edit) |
-| `BACKUP_CRON` | Cron schedule for automated backups (default: `0 2 * * *`); re-run `make install` after changing |
-| `BACKUP_RETENTION_DAYS` | Days to keep local backups before pruning (default: `14`) |
-| `BACKUP_ROOT` | Custom backup storage path (default: `~/homelab/backups`); useful for NAS mounts |
+| `PIHOLE_PASSWORD` | Pi-hole web UI / API |
+| `TS_AUTHKEY` | Tailscale first login (not needed afterwards — `TS_AUTH_ONCE`) |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | scripts, homelab-agent, Diun |
+| `CF_API_TOKEN` | NPM DNS-01 challenge (scoped: Zone → DNS → Edit) |
+| `BESZEL_AGENT_KEY` | Beszel agent (hub's public key) |
+| `BACKREST_RESTIC_PASSWORD` | offsite restic repository — **keep a copy outside the Pi** |
+| `BACKUP_CRON`, `BACKUP_RETENTION_DAYS`, `BACKUP_ROOT` | `backup.sh` schedule, local retention, location |
 
-Full annotated template: [`.env.example`](.env.example)
-
-> **Note on CF_API_TOKEN:** Use a scoped token limited to a single zone, not the Global API Key. If it expires, create a new one in the Cloudflare dashboard and update it in the NPM web UI under the DNS challenge configuration.
-
----
+Image versions: [`versions.env`](versions.env) (including `HOMELAB_AGENT_VERSION`).
 
 ## Scripts
 
-All scripts live in [`scripts/`](scripts/). Most are also exposed as `make` targets.
+Most scripts are exposed as `make` targets — `make help` lists them.
 
-| Script | `make` target | Description |
-|--------|---------------|-------------|
-| `update.sh` | `make update` | Backup → pull new images → restart; aborts if backup fails |
-| `backup.sh` | `make backup` | Manual backup of all service data |
-| `restore.sh` | — | Restore from a backup directory; validates `.env`, creates networks, starts services |
-| `monitor.sh` | `make monitor` | Health/disk/temp check; fires Telegram alerts statefully |
-| `rpi-report.sh` | `make report` | Send full Telegram system report now |
-| `check-updates.sh` | `make check-updates` | Check Docker Hub for newer image versions |
-| `install-cron.sh` | `make install` | Install cron jobs + logrotate |
-| `setup-firewall.sh` | `make firewall` | Apply Docker-aware iptables rules via systemd service |
-| `start-all.sh` | `make start` | Start all Docker Compose services |
-| `stop-all.sh` | `make stop` | Stop all Docker Compose services |
-| `os-update.sh` | `make os-update` | Refresh apt package list |
+| `make` target | Script | What it does |
+|---|---|---|
+| `make start` / `stop` / `status` | `start-all.sh`, `stop-all.sh` | all services from `scripts/services.sh` |
+| `make update` | `update.sh` | backup → pull → restart, per service; aborts if the backup fails |
+| `make backup` | `backup.sh` | consistent local backup now |
+| — | `restore.sh` | restore a backup (archives, Pi-hole Teleporter import, gravity rebuild) |
+| `make install-agent` | `install-agent.sh` | install / upgrade homelab-agent (release download + checksum, systemd) |
+| `make agent-status` | — | run all agent checks now |
+| `make install` | `install-cron.sh` | cron jobs + logrotate; old alert scripts only as a fallback without the agent |
+| `make check-updates` | `check-updates.sh` | interactive version bump in `versions.env` |
+| `make firewall` | `setup-firewall.sh` | Docker-aware UFW rules (currently disabled by choice, see [network](docs/network.md)) |
+| `make os-update` | `os-update.sh` | refresh apt package lists |
 
-```bash
-make help   # print all available targets with descriptions
-make logs   # tail the update log
-```
-
----
-
-## Backup & Restore
-
-### What gets backed up
-
-```text
-~/homelab/data/
-├── pihole/          Pi-hole configuration
-├── unbound/         Unbound configuration
-├── nginx/           NPM configuration
-├── nginx-letsencrypt/  Let's Encrypt certificates
-├── uptime-kuma/     Uptime Kuma data
-├── netalertx/       NetAlertX database
-├── crowdsec/        CrowdSec data
-└── tailscale/       Tailscale state
-```
-
-The Git repository itself covers everything else: compose files, scripts, docs, automation.
-
-### Manual backup
+## Restore & disaster recovery
 
 ```bash
-make backup
+# local backup
+scripts/restore.sh                 # pick backups/<date>; verifies checksums first
+
+# offsite: restore the latest "homelab" snapshot in Backrest (:9898) into backups/<name>/, then:
+scripts/restore.sh
 ```
 
-Backups are written to `~/homelab/backups/YYYY-MM-DD_HH-MM/`.
-
-### Restore
-
-Copy a backup to the target host, then:
-
-```bash
-scp -r backups/2026-05-25_03-15 rpi:~/homelab/backups/
-cd ~/homelab
-./scripts/restore.sh
-```
-
-`restore.sh` validates `.env`, creates required Docker networks, restores application data, and starts all services.
-
----
-
-## Disaster Recovery
-
-Full procedure documented in [docs/disaster-recovery.md](docs/disaster-recovery.md).
-
-### Quick reference
-
-1. Install Raspberry Pi OS Lite / Debian / Ubuntu Server
-2. `sudo apt update && sudo apt upgrade -y`
-3. `git clone git@github.com:YOUR_USER/homelab.git ~/homelab && cd ~/homelab`
-4. `sudo ./provision.sh`
-5. Restore `.env` and `config/pihole-custom-dns.list`
-6. Copy latest backup to `~/homelab/backups/`
-7. `./scripts/restore.sh`
-8. `./scripts/install-cron.sh`
-9. Verify: `make status`
-
-### Verification
-
-```bash
-# DNS
-dig google.com @127.0.0.1
-dig google.com @127.0.0.1 -p 5335
-
-# HTTPS
-curl -Ik https://status.yourdomain.com
-```
-
-### Recovery time estimates
+Full playbook: [docs/disaster-recovery.md](docs/disaster-recovery.md). In short — install the OS, `provision.sh`,
+restore `.env`, restore data, `make install-agent && make install`, verify with `make agent-status`.
 
 | Scenario | Estimated time |
 |---|---|
-| Full OS reinstall + restore | ~1 hour |
-| SD card migration | 10–20 min |
-| Restore from backup only | 5–10 min |
+| Restore data from the local backup | 5–10 min |
+| New disk / new Pi, restore from the VPS | ~1 hour |
 
----
+## Security notes
 
-## Maintenance
+- **No port forwarding** — nothing on the Pi is reachable from the internet; remote access only through Tailscale
+- **TLS everywhere on the LAN** — NPM with wildcard Let's Encrypt certificates (Cloudflare DNS-01, scoped token)
+- **Offsite account is minimal** — chrooted, SFTP-only user on the VPS with a key restricted to that use; data encrypted by restic before it leaves the Pi
+- **Least privilege** — one `.env`, gitignored; every container gets only its variables; `no-new-privileges` and resource limits on every service; the agent runs as a hardened systemd unit (read-only system)
+- **Firewall** — UFW is off by choice (no inbound traffic); `setup-firewall.sh` is the supported way to enable it with Docker
+- **CrowdSec** — disabled for the same reason; compose and config kept for when a port is ever exposed
 
-### Routine update
-
-```bash
-make update
-```
-
-Runs: backup → `docker compose pull` → restart → Telegram notification. Each service is updated independently; failures are collected and reported without stopping other services.
-
-### Check for new image versions
-
-```bash
-make check-updates
-```
-
-### OS packages
-
-```bash
-make os-update
-```
-
-### View update log
-
-```bash
-make logs
-```
-
-### Firewall
-
-```bash
-make firewall
-```
-
-Installs a systemd service that rewrites `DOCKER-USER` iptables rules after every Docker restart. Public ports (80/443) open, admin ports (8080/8181) LAN-only.
-
-See [docs/network.md](docs/network.md) for full firewall rule details.
-
----
-
-## Project Structure
+## Project structure
 
 ```text
-.
-├── compose/          Docker Compose files per service
-├── config/           Versioned config (Docker daemon, Pi-hole DNS template)
-├── data/             Runtime persistent data (NOT in git)
-├── docs/             Architecture, networking, disaster recovery, troubleshooting
-├── scripts/          Automation: update, backup, monitor, report, firewall
-├── screenshots/      Dashboard and alert screenshots
-├── backups/          Local backup archives (NOT in git)
-├── .env.example      Secret template (commit this, never .env)
-├── Makefile          All day-to-day commands
-├── provision.sh      OS bootstrap script
-└── versions.env      Pinned Docker image versions
+compose/<service>/   one docker-compose.yml per service
+config/              versioned config: Docker daemon, Pi-hole DNS template, agent, Backrest SSH template
+ansible/             provisioning playbooks and roles (secrets in an encrypted vault)
+docs/                architecture, network, services, disaster recovery, troubleshooting
+scripts/             automation: backup, restore, update, agent install, cron, firewall
+screenshots/         dashboards and alerts (real IPs and hostnames blurred)
+versions.env         pinned image versions
+data/, backups/      runtime data and local backups — not in git
 ```
 
-Full architecture documentation: [docs/architecture.md](docs/architecture.md)
+## License
 
----
-
-## Security Notes
-
-- **Zero public ports** — 80 and 443 terminate at NPM with valid TLS; no admin ports are publicly exposed
-- **Firewall** — `setup-firewall.sh` enforces LAN-only access to admin UIs (8080, 8181); Docker `DOCKER-USER` rules survive daemon restarts
-- **CrowdSec** — parses NPM access logs; bans IPs at the iptables level
-- **Tailscale** — all remote access goes through the Tailscale overlay network
-- **Secrets** — single `.env` file, gitignored; each service receives only the variables it references
-- **Cloudflare token** — scoped to Zone → DNS → Edit on a single zone; no global API key used
-
----
-
-## What's Not in This Repo
-
-| Item | Location |
-|------|----------|
-| Secrets / `.env` | Local only |
-| Runtime data | `~/homelab/data/` |
-| Let's Encrypt certificates | Managed by NPM, backed up in `data/` |
-| Backup archives | `~/homelab/backups/` |
-| Local DNS records | `config/pihole-custom-dns.list` (gitignored) |
+MIT
