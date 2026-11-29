@@ -1,6 +1,6 @@
 # homelab-agent configuration for this RPi (https://github.com/m-rola/homelab-agent).
 # Installed to /etc/homelab-agent/config.yaml by scripts/install-agent.sh.
-# Replaces the cron jobs healthcheck.sh, monitor.sh and rpi-report.sh.
+# The only monitoring component: checks, Telegram alerts, daily report, heartbeat.
 
 host: rpi
 interval: 1m
