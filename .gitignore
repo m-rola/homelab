@@ -29,8 +29,9 @@ backups/
 *token*
 credentials*
 
-# logs
+# logs (script logs, updates.out, .majors-reported)
 *.log
+logs/
 
 # editor
 .vscode/
