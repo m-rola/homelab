@@ -29,7 +29,7 @@
 - **Pi-hole + Unbound** — recursive DNS with ad-blocking for the LAN and, through Tailscale, for the phone on mobile data
 - **Self-monitoring with a Go agent** — [homelab-agent](https://github.com/m-rola/homelab-agent) checks containers, DNS, backup freshness (local *and* offsite), VPN and the host every minute; one Telegram alert per problem, a recovery message, a daily report; its own heartbeat goes to Uptime Kuma
 - **3-2-1-style backups** — nightly consistent local backup (SQLite paused, Pi-hole exported via Teleporter, ~20 MB) and an encrypted, deduplicated **offsite copy over SFTP** with [Backrest](https://github.com/garethgeorge/backrest)/restic
-- **Hands-off updates with rollback** — [Renovate](https://docs.renovatebot.com) bumps image versions in Git (patch/minor merged automatically, major as a PR); every night the Pi pulls, backs up, updates, checks health and **rolls back** a broken container; OS, Raspberry Pi and Docker packages via `unattended-upgrades` with a reboot at 04:30 only when needed
+- **Hands-off updates with rollback** — every night the agent picks newer patch/minor image versions from Docker Hub (at least 3 days old; majors only reported), then the Pi backs up, updates, checks health and **rolls back** a broken container; OS, Raspberry Pi and Docker packages via `unattended-upgrades` with a reboot at 04:30 only when needed
 - **Metrics** — [Beszel](https://github.com/henrygd/beszel) for CPU / RAM / disk / temperature / container history
 - **Reproducible** — Ansible provisioning, `provision.sh`, one-command restore, written disaster-recovery playbook
 
@@ -89,7 +89,7 @@ flowchart LR
     Agent -->|checks: Docker API, DNS,<br/>Backrest API, tailscale0| RPi
     Agent -->|alerts, daily report| Telegram[Telegram]
     Agent -->|heartbeat| Kuma
-    Renovate[Renovate<br/>GitHub] -->|versions.env| Repo[(Git repo)] -->|git pull 01:00| Update[update.sh<br/>backup · update · rollback]
+    Update[update.sh 01:00<br/>backup · update · rollback] -->|homelab-agent updates| Hub[(Docker Hub)]
     Update -->|report| Telegram
     Backrest -->|success / failure| Telegram
 ```
@@ -147,11 +147,11 @@ last backup 2026-11-29 05:36 (1m0s ago)
 
 | What | How | When |
 |---|---|---|
-| **Container images** (Pi-hole, NPM, Kuma, …) | [Renovate](https://docs.renovatebot.com) — self-hosted in [GitHub Actions](.github/workflows/renovate.yml), nightly — watches every image in [`versions.env`](versions.env); patch and minor versions (3 days after release) are committed automatically, majors open a pull request | Renovate: 22:00 · Pi: 01:00 |
-| ↳ on the Pi | `update.sh`: `git pull` → only services whose image changed → **backup** → pull & restart one by one → **wait until healthy** → if not, **roll back** to the previous version and pin it in `versions.local.env` → Telegram report | 01:00 |
+| **Container images** (Pi-hole, NPM, Kuma, …) | `homelab-agent updates` checks Docker Hub for every image in [`versions.env`](versions.env): the newest patch/minor (≥ 3 days old) goes to `versions.auto.env` (overrides `versions.env`); majors are reported once | 01:00 |
+| ↳ on the Pi | `update.sh`: `git pull` → `homelab-agent updates` → only services whose image changed → **backup** → pull & restart one by one → **wait until healthy** → if not, **roll back** to the previous version and pin it in `versions.local.env` → Telegram report | 01:00 |
 | **OS packages** (Debian, Raspberry Pi kernel/firmware, Docker Engine) | `unattended-upgrades` ([config](config/apt/52homelab-unattended-upgrades)) | ~06:00 |
 | **Reboot** | only when an update requires it | 04:30 |
-| **homelab-agent** | Renovate PR (never automatic — installing needs sudo), then `make install-agent` | manual |
+| **homelab-agent** | bump `HOMELAB_AGENT_VERSION`, then `make install-agent` (needs sudo); the nightly report says when a newer one is wanted | manual |
 
 ```text
 🔄 rpi — nightly update
@@ -274,6 +274,8 @@ Most scripts are exposed as `make` targets — `make help` lists them.
 | — | `restore.sh` | restore a backup (archives, Pi-hole Teleporter import, gravity rebuild) |
 | `make install-agent` | `install-agent.sh` | install / upgrade homelab-agent (release download + checksum, systemd) |
 | `make agent-status` | — | run all agent checks now |
+| `make check-updates` | — | show newer image versions (dry run) |
+| `make versions` | — | versions the Pi runs beyond `versions.env` (copy them to git) |
 | `make install` | `install-cron.sh` | cron jobs (backup, update) + logrotate |
 | `make firewall` | `setup-firewall.sh` | Docker-aware UFW rules (currently disabled by choice, see [network](docs/network.md)) |
 | `make report` | — | send the agent's daily report now |

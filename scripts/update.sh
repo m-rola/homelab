@@ -2,8 +2,9 @@
 set -euo pipefail
 
 # Nightly update (cron 01:00, also `make update`):
-#   1. git pull — Renovate merges patch/minor image versions into versions.env
-#   2. find services whose running image differs from versions.env
+#   1. git pull (your own changes) and `homelab-agent updates`: newer patch/minor image versions
+#      (>= 3 days old) go to versions.auto.env, which overrides versions.env; majors are reported once
+#   2. find services whose running image differs from the wanted one
 #   3. backup.sh first — abort everything if it fails
 #   4. per service: pull, restart, wait until healthy; if not → roll back to the previous version
 #      and pin it in versions.local.env (gitignored) so the next night does not retry it
@@ -14,6 +15,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOMELAB_DIR="$(dirname "$SCRIPT_DIR")"
 COMPOSE_DIR="$HOMELAB_DIR/compose"
 LOCAL_PINS="$HOMELAB_DIR/versions.local.env"
+AUTO_VERSIONS="$HOMELAB_DIR/versions.auto.env"
+MAJORS_SEEN="$HOMELAB_DIR/logs/.majors-reported"
+AGENT=/usr/local/bin/homelab-agent
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-300}"
 
 mkdir -p "$HOMELAB_DIR/logs"
@@ -38,8 +42,36 @@ fi
 # shellcheck source=scripts/services.sh
 source "$SCRIPT_DIR/services.sh"
 
-env_args=(--env-file "$HOMELAB_DIR/.env" --env-file "$HOMELAB_DIR/versions.env")
-[[ -f "$LOCAL_PINS" ]] && env_args+=(--env-file "$LOCAL_PINS")
+# later files win: versions.env < versions.auto.env (automatic) < versions.local.env (rollback pins)
+set_env_args() {
+  env_args=(--env-file "$HOMELAB_DIR/.env" --env-file "$HOMELAB_DIR/versions.env")
+  [[ -f "$AUTO_VERSIONS" ]] && env_args+=(--env-file "$AUTO_VERSIONS")
+  [[ -f "$LOCAL_PINS" ]] && env_args+=(--env-file "$LOCAL_PINS")
+  return 0
+}
+
+REPORT=()
+
+# 1b. Newer image versions
+if "$AGENT" updates -versions "$HOMELAB_DIR/versions.env" -compose "$COMPOSE_DIR" \
+     -auto "$AUTO_VERSIONS" -pins "$LOCAL_PINS" > "$HOMELAB_DIR/logs/updates.out" 2>>"$LOG_FILE"; then
+  cat "$HOMELAB_DIR/logs/updates.out" >> "$LOG_FILE"
+  touch "$MAJORS_SEEN"
+  while read -r kind var image from to note; do
+    case "$kind" in
+      MAJOR)  # report each major once
+        if ! grep -qx "$image $to" "$MAJORS_SEEN"; then
+          REPORT+=("ℹ️ $image $to available (major, now $from) — bump $var in versions.env after reading the release notes")
+          echo "$image $to" >> "$MAJORS_SEEN"
+        fi ;;
+      ERROR)  REPORT+=("⚠️ version check for $image failed: $note") ;;
+    esac
+  done < "$HOMELAB_DIR/logs/updates.out"
+else
+  log "homelab-agent updates failed — using the versions already chosen"
+  REPORT+=("⚠️ automatic version check failed (homelab-agent updates) — see $LOG_FILE")
+fi
+set_env_args
 
 compose() {
   local service=$1; shift
@@ -96,7 +128,6 @@ for service in "${SERVICES[@]}"; do
   fi
 done
 
-REPORT=()
 wanted_agent=$(grep -E '^HOMELAB_AGENT_VERSION=' "$HOMELAB_DIR/versions.env" | cut -d= -f2- || true)
 installed_agent=$(/usr/local/bin/homelab-agent version 2>/dev/null || echo none)
 if [[ -n "$wanted_agent" && "$wanted_agent" != "$installed_agent" ]]; then
@@ -137,7 +168,7 @@ else
     var=$(version_var "$service")
     if [[ -n "$old_tag" && -n "$var" && "$old_tag" != "$new_tag" ]]; then
       pin "$var" "$old_tag"
-      env_args=(--env-file "$HOMELAB_DIR/.env" --env-file "$HOMELAB_DIR/versions.env" --env-file "$LOCAL_PINS")
+      set_env_args
       if compose "$service" up -d --remove-orphans >>"$LOG_FILE" 2>&1 && wait_healthy "$service"; then
         log "$service rolled back to $old_tag"
         REPORT+=("↩️ $service $new_tag failed the health check — rolled back to $old_tag (pinned in versions.local.env)")

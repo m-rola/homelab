@@ -1,6 +1,6 @@
 SCRIPTS := $(CURDIR)/scripts
 
-.PHONY: help start stop update backup status report firewall install logs aliases install-agent agent-status \
+.PHONY: help start stop update backup status report firewall install logs aliases install-agent agent-status versions check-updates \
         install-hooks ansible-provision ansible-base ansible-docker ansible-deploy ansible-dry-run ansible-ping ansible-facts ansible-containers
 
 help:
@@ -16,6 +16,8 @@ help:
 	@echo "  make install             Install cron jobs + logrotate"
 	@echo "  make install-agent       Install/upgrade homelab-agent (sudo; version in versions.env)"
 	@echo "  make agent-status        Run all homelab-agent checks now"
+	@echo "  make check-updates       Show newer image versions (nothing is changed)"
+	@echo "  make versions            Image versions the Pi runs vs versions.env (copy them to git)"
 	@echo "  make aliases             Add homelab aliases to ~/.bashrc"
 	@echo "  make install-hooks       Configure git to use .githooks/ (pre-push lint)"
 	@echo "  make logs                Tail update log"
@@ -61,6 +63,15 @@ install-agent:
 
 agent-status:
 	homelab-agent -config /etc/homelab-agent/config.yaml check
+
+check-updates:
+	homelab-agent updates -versions versions.env -compose compose -auto versions.auto.env -pins versions.local.env -dry-run
+
+versions:
+	@echo "versions.auto.env (chosen automatically, overrides versions.env):"
+	@grep -v '^#' versions.auto.env 2>/dev/null || echo "  (none)"
+	@echo "versions.local.env (pinned after a failed update):"
+	@grep -v '^#' versions.local.env 2>/dev/null || echo "  (none)"
 
 aliases:
 	@grep -qF 'homelab-aliases.sh' ~/.bashrc || echo 'source $(CURDIR)/config/homelab-aliases.sh' >> ~/.bashrc
