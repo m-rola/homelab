@@ -2,38 +2,58 @@
 
 ## Host
 
-Raspberry Pi
+- Raspberry Pi 5, LAN IP `192.168.0.101` (DHCP reservation on the router)
+- Homelab path: `~/homelab`
+- Router: **no port forwarding**, no public IPv6 exposure — nothing on the Pi is reachable from the internet
 
-- LAN IP: `192.168.0.101`
-- Main homelab path: ~/homelab
+## Ports
 
-## Core services
+| Service | Address | Notes |
+|---|---|---|
+| Pi-hole | `192.168.0.101:53`, `:8080` | DNS + web admin |
+| Unbound | `192.168.0.101:5335` | upstream for Pi-hole |
+| Nginx Proxy Manager | `:80`, `:443`, admin `:8181` | LAN HTTPS |
+| Uptime Kuma | `:3001` | |
+| NetAlertX | `:20211` | |
+| Omada Controller | `:8043` (HTTPS), `:8088`, discovery ports | host network |
+| Backrest | `:9898` | |
+| Beszel | `:8090` | |
+| homelab-agent | `:9101` | `/status`, `/healthz` |
+| Tailscale | host network | `tailscale0` |
 
-| Service | Local address | Notes |
-|---|---:|---|
-| Pi-hole | `192.168.0.101:53`, `192.168.0.101:8080` | DNS + web admin |
-| Unbound | `192.168.0.101:5335` | Upstream DNS for Pi-hole |
-| Nginx Proxy Manager | `192.168.0.101:80`, `443`, `8181` | Reverse proxy + SSL |
-| Uptime Kuma | `192.168.0.101:3001` | Monitoring |
-| NetAlertX | `192.168.0.101:20211` | Network discovery |
-| Tailscale | host network | Remote VPN access |
-| CrowdSec | internal | Parses NPM logs |
+## Proxy hosts (NPM)
 
-## Proxy hosts
+| Domain | Destination | SSL |
+|---|---|---|
+| `status.example.com` | `http://192.168.0.101:3001` | Let's Encrypt |
+| `netalertx.example.com` | `http://192.168.0.101:20211` | Let's Encrypt |
+| `nginx.example.com` | `http://192.168.0.101:8181` | Let's Encrypt |
+| `pihole.example.com` | `http://192.168.0.101:8080` | Let's Encrypt |
 
-| Domain | Destination | SSL | Status |
-|---|---|---|---|
-| `status.example.com` | `http://192.168.0.101:3001` | Let's Encrypt | Online |
-| `netalertx.example.com` | `http://192.168.0.101:20211` | Let's Encrypt | Online |
-| `nginx.example.com` | `http://192.168.0.101:8181` | Let's Encrypt | Online |
-| `pihole.example.com` | `http://192.168.0.101:8080` | Let's Encrypt | Online |
+Certificates are wildcard (`*.example.com`) via Cloudflare DNS-01, so no inbound port 80 is needed.
+The names resolve to `192.168.0.101` through Pi-hole local records (`config/pihole-custom-dns.list`).
 
-## DNS flow
+## Tailscale
 
-```text
-Client
-  -> Pi-hole 192.168.0.101:53
-  -> Unbound 192.168.0.101:5335
-  -> Internet DNS resolution
-```
+- Node `rpi-tailscale`, subnet routes `192.168.0.0/24` and `192.168.1.0/24` (approve them in the admin panel)
+- `--accept-dns=false` on the Pi itself; the **tailnet DNS** (admin → DNS → Nameservers) points to the Pi's
+  Tailscale IP, so clients use Pi-hole through the tunnel
+- Disable key expiry for `rpi-tailscale` and consider pinning its IP — a new node gets a new address
+  and the tailnet DNS setting must follow it
+- `TS_DEBUG_FIREWALL_MODE=nftables` — Raspberry Pi OS uses nftables
 
+## Outbound from the Pi
+
+| Destination | Why |
+|---|---|
+| root / TLD DNS servers | Unbound recursion |
+| VPS `:22` (SFTP) | offsite backups — SSH needs `IPQoS none` (the home router drops DSCP-marked packets) |
+| `api.telegram.org` | alerts |
+| container registries, GitHub | updates, Diun, homelab-agent releases |
+
+## Firewall
+
+UFW is **off by choice**: with no inbound traffic from the internet it adds risk (Docker networking) without benefit.
+`scripts/setup-firewall.sh` is the supported way to enable it — it installs `homelab-docker-rules.service`,
+which rewrites the `DOCKER-USER` rules after every Docker restart (public: 80/443; LAN-only: admin ports).
+`scripts/teardown-firewall.sh` removes everything cleanly. Never run `ufw --force enable` on its own.
