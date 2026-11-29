@@ -30,6 +30,8 @@ checks:
   load:
     max_per_cpu: 2.0
   reboot_required: true
+  time_sync:
+    max_error_ms: 100             # chrony; the Pi 5 has no RTC battery
   docker:
     expect_running:
       - unbound
