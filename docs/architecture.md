@@ -38,7 +38,7 @@ flowchart TD
     Agent -->|Docker API, DNS, Backrest API,<br/>tailscale0, disk, temperature| RPi
     Agent -->|alerts, daily report 09:00| Telegram
     Agent -->|heartbeat every minute| Kuma
-    Backrest -->|success / failure| Telegram
+    Backrest -->|failure| Telegram
     Update[update.sh 01:00] -->|homelab-agent updates| Hub[(Docker Hub)]
     Update -->|report| Telegram
 ```
@@ -73,7 +73,7 @@ phone (mobile data) ──► Tailscale ──► rpi-tailscale (subnet router) 
 ```text
 02:00  backup.sh   data/ ──► backups/<date>/*.tar.gz  (+ hard links in backups/current/)
 03:30  Backrest    backups/current ──► restic (encrypted, deduplicated) ──► VPS over SFTP
-                   retention 7 daily · 4 weekly · 6 monthly; Telegram on success and failure
+                   retention 7 daily · 4 weekly · 6 monthly; Telegram on failure
 ```
 
 ### Monitoring

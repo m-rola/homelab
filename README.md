@@ -91,7 +91,7 @@ flowchart LR
     Agent -->|heartbeat| Kuma
     Update[update.sh 01:00<br/>backup · update · rollback] -->|homelab-agent updates| Hub[(Docker Hub)]
     Update -->|report| Telegram
-    Backrest -->|success / failure| Telegram
+    Backrest -->|failure| Telegram
 ```
 
 ---
@@ -169,7 +169,7 @@ last backup 2026-11-29 05:36 (1m0s ago)
 | **Where** | `backups/<date>/`, newest also in `backups/current/` | restic repository on a VPS, over SFTP (chrooted, SFTP-only account) |
 | **Retention** | 14 days | 7 daily · 4 weekly · 6 monthly |
 | **Format** | one `.tar.gz` per service (`gzip --rsyncable`) + `checksums.sha256` | encrypted, deduplicated snapshots |
-| **Watched by** | homelab-agent (`backup:local`, max age 26 h) | homelab-agent via the Backrest API (`backrest:offsite`) + Backrest's own Telegram hook |
+| **Watched by** | homelab-agent (`backup:local`, max age 26 h) | homelab-agent via the Backrest API (`backrest:offsite`) + Backrest's Telegram hook on failure |
 
 **Consistency over size.** Uptime Kuma, NetAlertX and the Beszel hub (SQLite) are *paused* for the few seconds
 their archive takes. Pi-hole is exported with its built-in **Teleporter** (settings, lists, groups, local DNS);
