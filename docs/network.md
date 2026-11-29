@@ -18,7 +18,7 @@
 | Omada Controller | `:8043` (HTTPS), `:8088`, discovery ports | host network |
 | Backrest | `127.0.0.1:9898` only (SSH tunnel) | |
 | Beszel | `:8090` | |
-| homelab-agent | `:9101` | `/status`, `/healthz` |
+| homelab-agent | `127.0.0.1:9101` | `/status`, `/healthz` — local only |
 | Tailscale | host network | `tailscale0` |
 
 ## Proxy hosts (NPM)
@@ -58,3 +58,9 @@ UFW is **off by choice**: with no inbound traffic from the internet it adds risk
 `scripts/setup-firewall.sh` is the supported way to enable it — it installs `homelab-docker-rules.service`,
 which rewrites the `DOCKER-USER` rules after every Docker restart (public: 80/443; LAN-only: admin ports).
 `scripts/teardown-firewall.sh` removes everything cleanly. Never run `ufw --force enable` on its own.
+
+## Services that are switched off
+
+- **VNC (wayvnc)** — would accept the `pi` password over the network while SSH accepts keys only.
+  Off: `sudo systemctl disable --now wayvnc wayvnc-control`. On again: `sudo raspi-config` → Interface → VNC.
+- **rpcbind** (NFS helper, port 111) — not used. Off: `sudo systemctl disable --now rpcbind.socket rpcbind`.

@@ -37,6 +37,10 @@
     - a-records.conf
   changed_when: false
 
+- name: Backup tar helper and its passwordless sudo rule (no general NOPASSWD tar)
+  command: bash {{ homelab_dir }}/scripts/install-sudo.sh
+  changed_when: true
+
 - name: Start services
   shell: >
     docker compose

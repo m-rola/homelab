@@ -1,6 +1,6 @@
 SCRIPTS := $(CURDIR)/scripts
 
-.PHONY: help start stop update backup status report firewall install logs aliases install-agent agent-status versions check-updates \
+.PHONY: help start stop update backup status report firewall install logs aliases install-agent install-sudo agent-status versions check-updates \
         install-hooks ansible-provision ansible-base ansible-docker ansible-deploy ansible-dry-run ansible-ping ansible-facts ansible-containers
 
 help:
@@ -15,6 +15,7 @@ help:
 	@echo "  make firewall            Apply firewall rules (sudo)"
 	@echo "  make install             Install cron jobs + logrotate"
 	@echo "  make install-agent       Install/upgrade homelab-agent (sudo; version in versions.env)"
+	@echo "  make install-sudo        Install the backup tar helper and its sudo rule (sudo)"
 	@echo "  make agent-status        Run all homelab-agent checks now"
 	@echo "  make check-updates       Show newer image versions (nothing is changed)"
 	@echo "  make versions            Image versions the Pi runs vs versions.env (copy them to git)"
@@ -60,6 +61,9 @@ install:
 install-agent:
 	sudo bash $(SCRIPTS)/install-agent.sh
 	bash $(SCRIPTS)/install-cron.sh
+
+install-sudo:
+	sudo bash $(SCRIPTS)/install-sudo.sh
 
 agent-status:
 	homelab-agent -config /etc/homelab-agent/config.yaml check

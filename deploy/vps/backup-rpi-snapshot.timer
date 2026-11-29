@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily copy of the Pi's restic repository
+
+[Timer]
+# after the Pi's offsite backup (03:30 Europe/Warsaw = 01:30/02:30 UTC)
+OnCalendar=*-*-* 06:00:00 UTC
+Persistent=true
+RandomizedDelaySec=10m
+
+[Install]
+WantedBy=timers.target

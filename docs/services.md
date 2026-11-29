@@ -27,4 +27,4 @@ Canonical list: [`scripts/services.sh`](../scripts/services.sh). Versions: [`ver
 | Omada | `https://192.168.0.101:8043` |
 | Backrest | SSH tunnel only: `ssh -L 9898:127.0.0.1:9898 pirpi` → `http://localhost:9898` |
 | Beszel | `http://192.168.0.101:8090` |
-| homelab-agent status | `http://192.168.0.101:9101/status` |
+| homelab-agent status | on the Pi: `curl http://127.0.0.1:9101/status` |

@@ -5,7 +5,7 @@
 host: rpi
 interval: 1m
 state_file: /var/lib/homelab-agent/state.json
-listen: 0.0.0.0:9101              # /status (JSON) for the dashboard — LAN / Tailscale only
+listen: 127.0.0.1:9101            # /status (JSON) and /healthz — only on the Pi (security review: no LAN exposure)
 
 telegram:
   env_file: /home/pi/homelab/.env # TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
