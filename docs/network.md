@@ -16,7 +16,7 @@
 | Uptime Kuma | `:3001` | |
 | NetAlertX | `:20211` | |
 | Omada Controller | `:8043` (HTTPS), `:8088`, discovery ports | host network |
-| Backrest | `:9898` | |
+| Backrest | `127.0.0.1:9898` only (SSH tunnel) | |
 | Beszel | `:8090` | |
 | homelab-agent | `:9101` | `/status`, `/healthz` |
 | Tailscale | host network | `tailscale0` |

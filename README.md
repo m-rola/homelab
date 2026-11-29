@@ -46,7 +46,7 @@
 | [NetAlertX](https://github.com/jokob-sk/NetAlertX) | New-device detection on the LAN | :20211 |
 | [Tailscale](https://tailscale.com) | Remote access, subnet router for the LAN | host |
 | [Omada Controller](https://github.com/mbentley/docker-omada-controller) | TP-Link access point management | :8043 |
-| [Backrest](https://github.com/garethgeorge/backrest) | restic with a UI — offsite backups to the VPS | :9898 |
+| [Backrest](https://github.com/garethgeorge/backrest) | restic with a UI — offsite backups to the VPS | 127.0.0.1:9898 (SSH tunnel) |
 | [Beszel](https://github.com/henrygd/beszel) | Metrics hub + agent | :8090 |
 | [homelab-agent](https://github.com/m-rola/homelab-agent) | Health checks, alerts, daily report (systemd, not a container) | :9101 `/status` |
 | ~~[CrowdSec](https://crowdsec.net)~~ | Disabled — no inbound internet traffic to analyse; compose kept | — |
@@ -240,7 +240,7 @@ make install-agent
 make install
 ```
 
-Then in the web UIs: Backrest (:9898) — add the SFTP repository and the `homelab` plan
+Then in the web UIs: Backrest (`ssh -L 9898:127.0.0.1:9898 pirpi`, then http://localhost:9898) — add the SFTP repository and the `homelab` plan
 (SSH config template: [`config/backrest/ssh_config.example`](config/backrest/ssh_config.example));
 Beszel (:8090) — add the local system and put its key into `BESZEL_AGENT_KEY`;
 Uptime Kuma — a *Push* monitor whose URL goes into `heartbeat.url` of `/etc/homelab-agent/config.yaml`.

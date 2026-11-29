@@ -1,6 +1,8 @@
 # Backrest — restic with a web UI. Ships the nightly local backup (scripts/backup.sh,
 # directory backups/current) to the offsite restic repository on the OVH server over SFTP.
-# UI: http://<rpi>:9898 (LAN / Tailscale only; no port forwarding).
+# UI: only on the Pi itself (127.0.0.1:9898) — the API returns the restic password and the Telegram
+# token and can delete offsite snapshots, so it must not be reachable from the LAN (IoT devices).
+# Open it through an SSH tunnel:  ssh -L 9898:127.0.0.1:9898 pirpi   →   http://localhost:9898
 #
 # SSH: data/backrest/ssh holds id_ed25519, known_hosts and config (Host ovh-backup).
 # The files are copied into /root/.ssh at start so OpenSSH accepts their owner and mode.
@@ -29,7 +31,7 @@ services:
       - XDG_CACHE_HOME=/cache
       - TMPDIR=/tmp
     ports:
-      - "9898:9898"
+      - "127.0.0.1:9898:9898"
     volumes:
       - ../../data/backrest/data:/data
       - ../../data/backrest/config:/config
