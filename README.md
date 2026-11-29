@@ -25,11 +25,11 @@
 
 ## Highlights
 
-- **10 Docker Compose services (11 containers)**, one directory each, pinned versions in [`versions.env`](versions.env), health checks and resource limits everywhere
+- **9 Docker Compose services (10 containers)**, one directory each, pinned versions in [`versions.env`](versions.env), health checks and resource limits everywhere
 - **Pi-hole + Unbound** — recursive DNS with ad-blocking for the LAN and, through Tailscale, for the phone on mobile data
 - **Self-monitoring with a Go agent** — [homelab-agent](https://github.com/m-rola/homelab-agent) checks containers, DNS, backup freshness (local *and* offsite), VPN and the host every minute; one Telegram alert per problem, a recovery message, a daily report; its own heartbeat goes to Uptime Kuma
 - **3-2-1-style backups** — nightly consistent local backup (SQLite paused, Pi-hole exported via Teleporter, ~20 MB) and an encrypted, deduplicated **offsite copy over SFTP** with [Backrest](https://github.com/garethgeorge/backrest)/restic
-- **Safe updates** — [Diun](https://github.com/crazy-max/diun) announces new image versions; `make update` takes a backup first and aborts if it fails; OS security updates via `unattended-upgrades`
+- **Hands-off updates with rollback** — [Renovate](https://docs.renovatebot.com) bumps image versions in Git (patch/minor merged automatically, major as a PR); every night the Pi pulls, backs up, updates, checks health and **rolls back** a broken container; OS, Raspberry Pi and Docker packages via `unattended-upgrades` with a reboot at 04:30 only when needed
 - **Metrics** — [Beszel](https://github.com/henrygd/beszel) for CPU / RAM / disk / temperature / container history
 - **Reproducible** — Ansible provisioning, `provision.sh`, one-command restore, written disaster-recovery playbook
 
@@ -47,7 +47,6 @@
 | [Tailscale](https://tailscale.com) | Remote access, subnet router for the LAN | host |
 | [Omada Controller](https://github.com/mbentley/docker-omada-controller) | TP-Link access point management | :8043 |
 | [Backrest](https://github.com/garethgeorge/backrest) | restic with a UI — offsite backups to the VPS | :9898 |
-| [Diun](https://github.com/crazy-max/diun) | New image version notifications | — |
 | [Beszel](https://github.com/henrygd/beszel) | Metrics hub + agent | :8090 |
 | [homelab-agent](https://github.com/m-rola/homelab-agent) | Health checks, alerts, daily report (systemd, not a container) | :9101 `/status` |
 | ~~[CrowdSec](https://crowdsec.net)~~ | Disabled — no inbound internet traffic to analyse; compose kept | — |
@@ -76,7 +75,6 @@ flowchart LR
         NetAlertX[NetAlertX]
         Omada[Omada Controller]
         Beszel[Beszel]
-        Diun[Diun]
         Backrest[Backrest / restic]
         Agent[homelab-agent<br/>Go · systemd]
         Backup[backup.sh<br/>02:00]
@@ -91,7 +89,8 @@ flowchart LR
     Agent -->|checks: Docker API, DNS,<br/>Backrest API, tailscale0| RPi
     Agent -->|alerts, daily report| Telegram[Telegram]
     Agent -->|heartbeat| Kuma
-    Diun -->|new versions| Telegram
+    Renovate[Renovate<br/>GitHub] -->|versions.env| Repo[(Git repo)] -->|git pull 01:00| Update[update.sh<br/>backup · update · rollback]
+    Update -->|report| Telegram
     Backrest -->|success / failure| Telegram
 ```
 
@@ -141,6 +140,24 @@ last backup 2026-11-29 05:36 (1m0s ago)
 | ![Service down alert](screenshots/telegram-service-down-alert.png) | ![Daily report (previous script version)](screenshots/telegram-report.png) |
 
 *Screenshots show the earlier shell-script alerts; the agent's messages have the format above.*
+
+---
+
+## Updates
+
+| What | How | When |
+|---|---|---|
+| **Container images** (Pi-hole, NPM, Kuma, …) | [Renovate](https://docs.renovatebot.com) watches every image in [`versions.env`](versions.env); patch and minor versions (3 days after release) are committed automatically, majors open a pull request | Renovate: continuously · Pi: 01:00 |
+| ↳ on the Pi | `update.sh`: `git pull` → only services whose image changed → **backup** → pull & restart one by one → **wait until healthy** → if not, **roll back** to the previous version and pin it in `versions.local.env` → Telegram report | 01:00 |
+| **OS packages** (Debian, Raspberry Pi kernel/firmware, Docker Engine) | `unattended-upgrades` ([config](config/apt/52homelab-unattended-upgrades)) | ~06:00 |
+| **Reboot** | only when an update requires it | 04:30 |
+| **homelab-agent** | Renovate PR (never automatic — installing needs sudo), then `make install-agent` | manual |
+
+```text
+🔄 rpi — nightly update
+✅ pihole 2026.10.1 → 2026.11.0
+↩️ uptime-kuma 2.6.0 failed the health check — rolled back to 2.5.9 (pinned in versions.local.env)
+```
 
 ---
 
@@ -237,7 +254,7 @@ Full annotated template: [`.env.example`](.env.example).
 |---|---|
 | `PIHOLE_PASSWORD` | Pi-hole web UI / API |
 | `TS_AUTHKEY` | Tailscale first login (not needed afterwards — `TS_AUTH_ONCE`) |
-| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | scripts, homelab-agent, Diun |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | scripts, homelab-agent, Backrest |
 | `CF_API_TOKEN` | NPM DNS-01 challenge (scoped: Zone → DNS → Edit) |
 | `BESZEL_AGENT_KEY` | Beszel agent (hub's public key) |
 | `BACKREST_RESTIC_PASSWORD` | offsite restic repository — **keep a copy outside the Pi** |

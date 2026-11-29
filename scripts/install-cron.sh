@@ -24,10 +24,9 @@ cat >> "$CRON_FILE" <<EOF
 # Monitoring, alerts and the daily report: homelab-agent (systemd, make install-agent).
 # OS security updates: unattended-upgrades. Time: chrony.
 
-# Daily Docker services update at 01:00
+# Nightly update at 01:00: git pull (Renovate merges patch/minor versions) → backup → update →
+# health check → rollback if unhealthy → Telegram report (silent when there is nothing to do)
 0 1 * * * /bin/bash ${HOMELAB_DIR}/scripts/update.sh >> ${HOMELAB_DIR}/logs/update_cron.log 2>&1
-
-# New image versions are announced by Diun (compose/diun) — no cron job needed.
 
 # Backup — schedule from BACKUP_CRON in .env (default: daily at 02:00)
 ${BACKUP_CRON} /bin/bash ${HOMELAB_DIR}/scripts/backup.sh >> ${HOMELAB_DIR}/logs/backup.log 2>&1

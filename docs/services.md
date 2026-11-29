@@ -12,7 +12,6 @@ Canonical list: [`scripts/services.sh`](../scripts/services.sh). Versions: [`ver
 | Tailscale | Remote access, subnet router | host | `data/tailscale` | yes | `TS_AUTH_ONCE=true`, nftables firewall mode |
 | Omada Controller | TP-Link access points | 8043 (host) | `data/omada` | database (firmware and diagnostics excluded) | ~1.5 GB RAM; enable its own Auto Backup too |
 | Backrest | Offsite backups (restic) | 9898 | `data/backrest` | config only | SSH config in `data/backrest/ssh` |
-| Diun | New image versions → Telegram | — | `data/diun` | no (cache) | daily 08:00 |
 | Beszel | Metrics hub + agent | 8090 | `data/beszel/hub` | yes, paused during backup | agent talks to the hub over a unix socket |
 | homelab-agent | Checks, alerts, daily report | 9101 | `/var/lib/homelab-agent` | no (state only) | systemd, not Docker; config `config/homelab-agent.yaml` |
 | CrowdSec | Intrusion detection | — | `data/crowdsec` | config | **disabled** — no inbound traffic |

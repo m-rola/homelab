@@ -42,7 +42,6 @@ checks:
       - tailscale
       - omada-controller
       - backrest
-      - diun
       - beszel
       - beszel-agent
   dns:

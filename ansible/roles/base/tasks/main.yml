@@ -80,6 +80,12 @@
       APT::Periodic::AutocleanInterval "7";
     mode: "0644"
 
+- name: Unattended upgrades also for Raspberry Pi and Docker packages, reboot at 04:30 when required
+  copy:
+    src: "{{ playbook_dir }}/../config/apt/52homelab-unattended-upgrades"
+    dest: /etc/apt/apt.conf.d/52homelab-unattended-upgrades
+    mode: "0644"
+
 # ── Swap ──────────────────────────────────────────────────────────────────────
 - name: Check if swapfile exists
   stat:

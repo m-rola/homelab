@@ -1,0 +1,18 @@
+// Homelab additions to /etc/apt/apt.conf.d/50unattended-upgrades (Debian + Debian-Security are there already).
+// Installed to /etc/apt/apt.conf.d/52homelab-unattended-upgrades by Ansible / provision.sh.
+
+// Raspberry Pi kernel, firmware and tools; Docker Engine (restarts all containers, ~1 min without DNS).
+Unattended-Upgrade::Origins-Pattern {
+        "origin=Raspberry Pi Foundation,codename=${distro_codename}";
+        "origin=Docker,label=Docker CE";
+};
+
+// Reboot at night only when an update requires it (/var/run/reboot-required);
+// homelab-agent confirms afterwards that everything came back (uptime in the daily report, alerts otherwise).
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-WithUsers "true";
+Unattended-Upgrade::Automatic-Reboot-Time "04:30";
+
+// Keep the disk tidy
+Unattended-Upgrade::Remove-Unused-Kernel-Packages "true";
+Unattended-Upgrade::Remove-Unused-Dependencies "true";
