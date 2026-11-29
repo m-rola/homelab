@@ -22,7 +22,7 @@ cat >> "$CRON_FILE" <<EOF
 # Offsite copy: Backrest (compose/backrest) ships backups/current to the OVH server at 03:30.
 
 # Monitoring, alerts and the daily report: homelab-agent (systemd, make install-agent).
-# OS security updates: unattended-upgrades. Time: systemd-timesyncd.
+# OS security updates: unattended-upgrades. Time: chrony.
 
 # Daily Docker services update at 01:00
 0 1 * * * /bin/bash ${HOMELAB_DIR}/scripts/update.sh >> ${HOMELAB_DIR}/logs/update_cron.log 2>&1

@@ -18,29 +18,32 @@
     name: "{{ timezone }}"
 
 # ── Time sync (must run before apt — RPi has no RTC, wrong clock breaks signature verification) ───
-- name: Ensure systemd-timesyncd is enabled and started
+# chrony instead of systemd-timesyncd: timesyncd marks NTP packets with DSCP EF, which the home
+# router drops (no NTP reply at all). NTP servers by IP — DNS (DNSSEC) may fail until the clock is right.
+- name: Install chrony
+  apt:
+    name: chrony
+    state: present
+    update_cache: true
+
+- name: Configure chrony (NTP servers by IP, fast step after boot)
+  copy:
+    dest: /etc/chrony/conf.d/homelab.conf
+    content: |
+      server 216.239.35.0 iburst
+      server 216.239.35.4 iburst
+      server 185.125.190.56 iburst
+      server 185.125.190.57 iburst
+      # the Pi has no RTC battery: allow a large step at any time
+      makestep 1 -1
+    mode: "0644"
+  notify: restart chrony
+
+- name: Enable chrony
   service:
-    name: systemd-timesyncd
+    name: chrony
     state: started
     enabled: true
-
-- name: Set NTP servers by IP (no DNS required)
-  lineinfile:
-    path: /etc/systemd/timesyncd.conf
-    regexp: '^#?NTP='
-    line: 'NTP=216.239.35.0 216.239.35.4 185.125.190.56 185.125.190.57'
-
-- name: Disable NTP to allow manual time set
-  command: timedatectl set-ntp false
-  when: not ansible_check_mode
-
-- name: Set system time from Ansible controller (Pi has no RTC)
-  command: timedatectl set-time "{{ now().strftime('%Y-%m-%d %H:%M:%S') }}"
-  when: not ansible_check_mode
-
-- name: Enable NTP
-  command: timedatectl set-ntp true
-  when: not ansible_check_mode
 
 # ── Packages ──────────────────────────────────────────────────────────────────
 - name: Update apt cache and upgrade packages

@@ -189,6 +189,7 @@ Real incidents from this setup, and what changed because of them:
 | **Tailscale container restarted 56,000 times** | expired auth key; the container retried login on every start | `TS_AUTH_ONCE=true` (log in only without saved state); the agent checks `tailscale0` |
 | **Slow browsing on mobile through Tailscale** | the tailnet DNS server pointed at the IP of the deleted old node | DNS set to the new node; node IP worth pinning in the admin panel |
 | **SSH from the Pi to the VPS hung after connect** | the home router drops packets with a DSCP mark (OpenSSH sets one by default) | `IPQoS none` in the SSH config used by Backrest |
+| **Clock never synchronised** | same router: `systemd-timesyncd` marks NTP packets with DSCP EF and gets no reply; the Pi 5 has no RTC battery | chrony (no DSCP marking), NTP servers by IP |
 | **Alert spam** | a stateless watchdog repeated the same Telegram message every 5 minutes | alert state with *fail after N*, reminders and recovery messages |
 
 ---

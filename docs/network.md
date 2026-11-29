@@ -47,6 +47,7 @@ The names resolve to `192.168.0.101` through Pi-hole local records (`config/piho
 | Destination | Why |
 |---|---|
 | root / TLD DNS servers | Unbound recursion |
+| NTP servers (by IP), UDP 123 | time — **chrony**; the router drops DSCP-EF-marked packets, which is why systemd-timesyncd never synced |
 | VPS `:22` (SFTP) | offsite backups — SSH needs `IPQoS none` (the home router drops DSCP-marked packets) |
 | `api.telegram.org` | alerts |
 | container registries, GitHub | updates, Diun, homelab-agent releases |
