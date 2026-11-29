@@ -152,7 +152,5 @@ echo ""
 echo "Backup completed:"
 echo "$BACKUP_DIR"
 
-"$SCRIPT_DIR/telegram.sh" "✅ Backup completed on rpi
-📦 Size: $TOTAL
-📁 Path: $BACKUP_DIR
-☁️ Offsite copy: Backrest at 03:30" >/dev/null
+# No Telegram message on success: homelab-agent reports the backup age every morning and alerts
+# when it is too old; failures above send their own message.
