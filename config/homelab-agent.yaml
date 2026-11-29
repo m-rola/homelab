@@ -1,0 +1,61 @@
+# homelab-agent configuration for this RPi (https://github.com/m-rola/homelab-agent).
+# Installed to /etc/homelab-agent/config.yaml by scripts/install-agent.sh.
+# Replaces the cron jobs healthcheck.sh, monitor.sh and rpi-report.sh.
+
+host: rpi
+interval: 1m
+state_file: /var/lib/homelab-agent/state.json
+listen: 0.0.0.0:9101              # /status (JSON) for the dashboard — LAN / Tailscale only
+
+telegram:
+  env_file: /home/pi/homelab/.env # TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
+
+alerts:
+  fail_after: 3                   # 3 failed runs in a row (3 minutes) before an alert
+  repeat_every: 12h
+
+report:
+  at: "09:00"
+
+heartbeat:
+  # Uptime Kuma "Push" monitor URL (contains a token — set it only in /etc/homelab-agent/config.yaml)
+  url: ""
+
+checks:
+  disk:
+    - path: /
+      max_percent: 85
+  temperature:
+    max_celsius: 75
+  load:
+    max_per_cpu: 2.0
+  reboot_required: true
+  docker:
+    expect_running:
+      - unbound
+      - pihole
+      - nginx-proxy-manager
+      - uptime-kuma
+      - NetAlertX
+      - tailscale
+      - omada-controller
+      - backrest
+      - diun
+      - beszel
+      - beszel-agent
+  dns:
+    - server: 127.0.0.1:53        # Pi-hole
+      name: google.com
+    - server: 127.0.0.1:5335      # Unbound
+      name: google.com
+  backups:
+    - name: local
+      path: /home/pi/homelab/backups/current
+      max_age: 26h
+  backrest:
+    - name: offsite
+      url: http://127.0.0.1:9898
+      plan: homelab
+      max_age: 26h
+  interfaces:
+    - name: tailscale0
