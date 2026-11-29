@@ -9,7 +9,6 @@ SERVICES=(
   tailscale
   omada
   backrest
-  diun
   beszel
 )
 

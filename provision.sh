@@ -73,7 +73,8 @@ APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
 APT::Periodic::AutocleanInterval "7";
 APT
-ok "unattended-upgrades enabled"
+install -m 644 "$SCRIPT_DIR/config/apt/52homelab-unattended-upgrades" /etc/apt/apt.conf.d/
+ok "unattended-upgrades enabled (Debian, Raspberry Pi, Docker; reboot at 04:30 when required)"
 
 # --- Time sync ---
 # chrony instead of systemd-timesyncd: timesyncd marks NTP packets with DSCP EF, which the home router

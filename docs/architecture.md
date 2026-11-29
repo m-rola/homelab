@@ -19,7 +19,6 @@ flowchart TD
         NetAlertX[NetAlertX :20211]
         Omada[Omada Controller :8043]
         Beszel[Beszel hub :8090 + agent]
-        Diun[Diun]
         Backrest[Backrest :9898]
         Agent[homelab-agent<br/>systemd · /status :9101]
         BackupSh[backup.sh · cron 02:00]
@@ -40,7 +39,7 @@ flowchart TD
     Agent -->|alerts, daily report 09:00| Telegram
     Agent -->|heartbeat every minute| Kuma
     Backrest -->|success / failure| Telegram
-    Diun -->|new image versions| Telegram
+    Renovate[Renovate · GitHub] -->|versions.env| Repo[(Git)] -->|git pull 01:00| Update[update.sh] -->|report| Telegram
 ```
 
 ## Flows
@@ -82,7 +81,8 @@ phone (mobile data) ──► Tailscale ──► rpi-tailscale (subnet router) 
 every minute   homelab-agent runs 10 checks ──► alert after 3 failures · reminder 12 h · recovery
                └─ heartbeat ──► Uptime Kuma push monitor (alerts if the agent stops)
 09:00          homelab-agent daily report ──► Telegram
-08:00          Diun checks registries for new tags ──► Telegram
+01:00          update.sh: git pull (Renovate) → backup → update → health check → rollback → report
+04:30          reboot, only if an OS update requires it (unattended-upgrades)
 continuous     Beszel agent ──► Beszel hub (history and graphs)
 ```
 

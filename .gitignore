@@ -42,3 +42,6 @@ Thumbs.db
 
 *.tar.gz
 .env.restored
+
+# versions pinned on the host by update.sh after a failed update
+versions.local.env

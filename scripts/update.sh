@@ -1,70 +1,167 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+# Nightly update (cron 01:00, also `make update`):
+#   1. git pull — Renovate merges patch/minor image versions into versions.env
+#   2. find services whose running image differs from versions.env
+#   3. backup.sh first — abort everything if it fails
+#   4. per service: pull, restart, wait until healthy; if not → roll back to the previous version
+#      and pin it in versions.local.env (gitignored) so the next night does not retry it
+#   5. one Telegram report: what changed, what was rolled back, what is pinned
+# Nothing to do → no message.
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOMELAB_DIR="$(dirname "$SCRIPT_DIR")"
 COMPOSE_DIR="$HOMELAB_DIR/compose"
-LOG_DIR="$HOMELAB_DIR/logs"
+LOCAL_PINS="$HOMELAB_DIR/versions.local.env"
+HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-300}"
+
+mkdir -p "$HOMELAB_DIR/logs"
+LOG_FILE="$HOMELAB_DIR/logs/update.log"
+
+log() { echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*" | tee -a "$LOG_FILE"; }
+
+trap 'log "Update script error (unexpected)"; "$SCRIPT_DIR/telegram.sh" "❌ Update FAILED on rpi — check $LOG_FILE" >/dev/null 2>&1 || true' ERR
+
+# 1. Pull first, then run the *new* version of this script (bash reads scripts while running).
+if [[ "${1:-}" != "--pulled" ]]; then
+  log "========== UPDATE START =========="
+  if git -C "$HOMELAB_DIR" pull --ff-only -q >>"$LOG_FILE" 2>&1; then
+    log "Repository at $(git -C "$HOMELAB_DIR" log --oneline -1)"
+  else
+    log "git pull failed — continuing with the local checkout"
+    "$SCRIPT_DIR/telegram.sh" "⚠️ rpi update: git pull failed (local changes?) — using the local versions.env" >/dev/null 2>&1 || true
+  fi
+  exec bash "$SCRIPT_DIR/update.sh" --pulled
+fi
 
 # shellcheck source=scripts/services.sh
 source "$SCRIPT_DIR/services.sh"
 
-mkdir -p "$LOG_DIR"
+env_args=(--env-file "$HOMELAB_DIR/.env" --env-file "$HOMELAB_DIR/versions.env")
+[[ -f "$LOCAL_PINS" ]] && env_args+=(--env-file "$LOCAL_PINS")
 
-LOG_FILE="$LOG_DIR/update.log"
-
-log() {
-  echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" | tee -a "$LOG_FILE"
+compose() {
+  local service=$1; shift
+  docker compose "${env_args[@]}" -f "$COMPOSE_DIR/$service/docker-compose.yml" "$@"
 }
 
-trap 'log "Update script error (unexpected)"; "$SCRIPT_DIR/telegram.sh" "❌ Docker update FAILED on rpi — check $LOG_FILE" 2>/dev/null || true' ERR
+# images the compose file wants vs images its containers run
+wanted_images() { compose "$1" config --images 2>/dev/null | sort -u; }
+running_images() {
+  local id
+  for id in $(compose "$1" ps -q 2>/dev/null); do
+    docker inspect --format '{{.Config.Image}}' "$id"
+  done | sort -u
+}
 
-FAILED=()
+# the *_VERSION variable used by a service's image line, e.g. PIHOLE_VERSION
+# shellcheck disable=SC2016  # literal ${...} in the pattern
+version_var() { grep -oE '\$\{[A-Z0-9_]+_VERSION\}' "$COMPOSE_DIR/$1/docker-compose.yml" | head -1 | tr -d '${}' || true; }
 
-log "========== DOCKER UPDATE START =========="
+# waits until every container of the service is healthy (or running, without a health check)
+wait_healthy() {
+  local service=$1 deadline=$((SECONDS + HEALTH_TIMEOUT)) id state health all_ok
+  while (( SECONDS < deadline )); do
+    all_ok=true
+    for id in $(compose "$service" ps -q 2>/dev/null); do
+      state=$(docker inspect --format '{{.State.Status}}' "$id")
+      health=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$id")
+      if [[ "$state" != running || "$health" == unhealthy ]]; then
+        [[ "$state" == exited || "$health" == unhealthy ]] && return 1
+        all_ok=false
+      elif [[ "$health" == starting ]]; then
+        all_ok=false
+      fi
+    done
+    $all_ok && return 0
+    sleep 5
+  done
+  return 1
+}
 
-log "Pre-update backup"
-if "$SCRIPT_DIR/backup.sh" >> "$LOG_FILE" 2>&1; then
-  log "Backup OK"
-else
-  log "Backup FAILED — aborting update"
-  "$SCRIPT_DIR/telegram.sh" "❌ Pre-update backup FAILED on rpi — update aborted" 2>/dev/null || true
-  exit 1
-fi
+pin() {  # pin VAR=value in versions.local.env
+  local var=$1 value=$2
+  touch "$LOCAL_PINS"
+  sed -i "/^${var}=/d" "$LOCAL_PINS"
+  echo "${var}=${value}" >> "$LOCAL_PINS"
+}
 
+# 2. What changed?
+CHANGED=()
 for service in "${SERVICES[@]}"; do
-  COMPOSE_FILE="$COMPOSE_DIR/$service/docker-compose.yml"
-
-  if [[ ! -f "$COMPOSE_FILE" ]]; then
-    log "Skipping $service — compose file not found"
-    continue
-  fi
-
-  log "Updating $service"
-
-  if (
-    set -e
-    cd "$COMPOSE_DIR/$service"
-    docker compose --env-file "$HOMELAB_DIR/.env" --env-file "$HOMELAB_DIR/versions.env" pull >> "$LOG_FILE" 2>&1
-    docker compose --env-file "$HOMELAB_DIR/.env" --env-file "$HOMELAB_DIR/versions.env" up -d --remove-orphans >> "$LOG_FILE" 2>&1
-  ); then
-    log "$service OK"
-  else
-    log "$service FAILED"
-    FAILED+=("$service")
+  [[ -f "$COMPOSE_DIR/$service/docker-compose.yml" ]] || continue
+  if [[ "$(wanted_images "$service")" != "$(running_images "$service")" ]]; then
+    CHANGED+=("$service")
   fi
 done
 
-log "Docker cleanup"
-docker image prune -f >> "$LOG_FILE" 2>&1
+REPORT=()
+wanted_agent=$(grep -E '^HOMELAB_AGENT_VERSION=' "$HOMELAB_DIR/versions.env" | cut -d= -f2- || true)
+installed_agent=$(/usr/local/bin/homelab-agent version 2>/dev/null || echo none)
+if [[ -n "$wanted_agent" && "$wanted_agent" != "$installed_agent" ]]; then
+  REPORT+=("ℹ️ homelab-agent $installed_agent → $wanted_agent available: run make install-agent")
+fi
 
-log "=========== DOCKER UPDATE END ==========="
-
-if [ ${#FAILED[@]} -eq 0 ]; then
-  "$SCRIPT_DIR/telegram.sh" "✅ Docker services updated"
+if (( ${#CHANGED[@]} == 0 )); then
+  log "No image changes"
 else
-  FAILED_LIST=$(printf '• %s\n' "${FAILED[@]}")
-  "$SCRIPT_DIR/telegram.sh" "⚠️ Docker update: ${#FAILED[@]} service(s) failed:
-${FAILED_LIST}
-Check $LOG_FILE"
+  log "Services to update: ${CHANGED[*]}"
+
+  # 3. Backup gate
+  if "$SCRIPT_DIR/backup.sh" >>"$LOG_FILE" 2>&1; then
+    log "Pre-update backup OK"
+  else
+    log "Backup FAILED — aborting update"
+    "$SCRIPT_DIR/telegram.sh" "❌ rpi update aborted: pre-update backup failed (${CHANGED[*]})" >/dev/null 2>&1 || true
+    exit 1
+  fi
+
+  # 4. Update one service at a time
+  for service in "${CHANGED[@]}"; do
+    old_image=$(running_images "$service" | head -1)
+    new_image=$(wanted_images "$service" | head -1)
+    old_tag=${old_image##*:}
+    new_tag=${new_image##*:}
+    log "Updating $service: ${old_tag:-none} → $new_tag"
+
+    if compose "$service" pull -q >>"$LOG_FILE" 2>&1 \
+       && compose "$service" up -d --remove-orphans >>"$LOG_FILE" 2>&1 \
+       && wait_healthy "$service"; then
+      log "$service OK"
+      REPORT+=("✅ $service ${old_tag:-new} → $new_tag")
+      continue
+    fi
+
+    log "$service FAILED health check"
+    var=$(version_var "$service")
+    if [[ -n "$old_tag" && -n "$var" && "$old_tag" != "$new_tag" ]]; then
+      pin "$var" "$old_tag"
+      env_args=(--env-file "$HOMELAB_DIR/.env" --env-file "$HOMELAB_DIR/versions.env" --env-file "$LOCAL_PINS")
+      if compose "$service" up -d --remove-orphans >>"$LOG_FILE" 2>&1 && wait_healthy "$service"; then
+        log "$service rolled back to $old_tag"
+        REPORT+=("↩️ $service $new_tag failed the health check — rolled back to $old_tag (pinned in versions.local.env)")
+      else
+        log "$service rollback FAILED"
+        REPORT+=("❌ $service: $new_tag unhealthy and rollback to $old_tag failed — check now")
+      fi
+    else
+      REPORT+=("❌ $service $new_tag is unhealthy (no previous version to roll back to)")
+    fi
+  done
+
+  log "Docker cleanup"
+  docker image prune -f >>"$LOG_FILE" 2>&1 || true
+fi
+
+# 5. Report (pins are repeated every night so they are not forgotten)
+if [[ -s "$LOCAL_PINS" ]]; then
+  REPORT+=("📌 Pinned after a failed update: $(paste -sd ' ' "$LOCAL_PINS") — remove from versions.local.env once fixed")
+fi
+
+log "=========== UPDATE END ==========="
+
+if (( ${#REPORT[@]} > 0 )); then
+  "$SCRIPT_DIR/telegram.sh" "🔄 rpi — nightly update
+$(printf '%s\n' "${REPORT[@]}")" >/dev/null
 fi

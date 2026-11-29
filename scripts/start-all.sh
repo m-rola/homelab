@@ -8,11 +8,16 @@ COMPOSE_DIR="$HOMELAB_DIR/compose"
 # shellcheck source=scripts/services.sh
 source "$SCRIPT_DIR/services.sh"
 
+# versions.local.env: versions pinned by update.sh after a failed update (gitignored)
+LOCAL_PINS=()
+[[ -f "$HOMELAB_DIR/versions.local.env" ]] && LOCAL_PINS=(--env-file "$HOMELAB_DIR/versions.local.env")
+
 for dir in "${SERVICES[@]}"; do
   echo "Starting $dir..."
   docker compose \
     --env-file "$HOMELAB_DIR/.env" \
     --env-file "$HOMELAB_DIR/versions.env" \
+    "${LOCAL_PINS[@]}" \
     -f "$COMPOSE_DIR/$dir/docker-compose.yml" \
     up -d
 done

@@ -23,7 +23,6 @@ services:
   - tailscale
   - omada
   - backrest
-  - diun
   - beszel
   # crowdsec — disabled, see scripts/services.sh
 
