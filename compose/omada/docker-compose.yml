@@ -1,0 +1,45 @@
+# TP-Link Omada Controller (manages the access points / switches).
+# Host network: devices discover the controller by broadcast on the LAN.
+# UI: https://<rpi>:8043
+services:
+  omada-controller:
+    image: mbentley/omada-controller:${OMADA_VERSION}
+    container_name: omada-controller
+    restart: unless-stopped
+    stop_grace_period: 60s
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits:
+          memory: 2048M
+          cpus: '2.0'
+    healthcheck:
+      test: ["CMD-SHELL", "/healthcheck.sh"]   # the image's own check
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 300s
+    network_mode: host
+    ulimits:
+      nofile:
+        soft: 4096
+        hard: 8192
+    environment:
+      - TZ=Europe/Warsaw
+      - PUID=508
+      - PGID=508
+      - MANAGE_HTTP_PORT=8088
+      - MANAGE_HTTPS_PORT=8043
+      - PORTAL_HTTP_PORT=8088
+      - PORTAL_HTTPS_PORT=8843
+      - SHOW_SERVER_LOGS=true
+      - SHOW_MONGODB_LOGS=false
+    volumes:
+      - ../../data/omada/data:/opt/tplink/EAPController/data
+      - ../../data/omada/logs:/opt/tplink/EAPController/logs
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

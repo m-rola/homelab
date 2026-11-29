@@ -19,6 +19,7 @@ sed -i '/# homelab-start/,/# homelab-end/d' "$CRON_FILE"
 cat >> "$CRON_FILE" <<EOF
 
 # homelab-start
+# Offsite copy: Backrest (compose/backrest) ships backups/current to the OVH server at 03:30.
 
 # Every 5 min — quick watchdog: sends Telegram if load/disk/temp/DNS/container bad
 */5 * * * * /bin/bash ${HOMELAB_DIR}/scripts/healthcheck.sh >> ${HOMELAB_DIR}/logs/healthcheck.log 2>&1
@@ -32,8 +33,7 @@ cat >> "$CRON_FILE" <<EOF
 # Daily Docker services update at 01:00
 0 1 * * * /bin/bash ${HOMELAB_DIR}/scripts/update.sh >> ${HOMELAB_DIR}/logs/update_cron.log 2>&1
 
-# Weekly version check (Monday 08:00) — sends Telegram if updates available
-0 8 * * 1 /bin/bash ${HOMELAB_DIR}/scripts/check-updates.sh --notify >> ${HOMELAB_DIR}/logs/cron.log 2>&1
+# New image versions are announced by Diun (compose/diun) — no cron job needed.
 
 # Backup — schedule from BACKUP_CRON in .env (default: daily at 02:00)
 ${BACKUP_CRON} /bin/bash ${HOMELAB_DIR}/scripts/backup.sh >> ${HOMELAB_DIR}/logs/backup.log 2>&1

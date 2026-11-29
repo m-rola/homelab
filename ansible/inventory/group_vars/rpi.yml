@@ -21,6 +21,10 @@ services:
   - uptime-kuma
   - netalertx
   - tailscale
+  - omada
+  - backrest
+  - diun
+  - beszel
   # crowdsec — disabled, see scripts/services.sh
 
 # ── Secrets (values come from vault.yml — encrypted) ─────────────────────────
