@@ -7,6 +7,8 @@ services:
       TZ: 'Europe/Warsaw'
       FTLCONF_webserver_api_password: '${PIHOLE_PASSWORD}'
       FTLCONF_dns_listeningMode: 'all'
+      # query history for the dashboard and long-term stats: 30 days (default 91 grew the database to ~700 MB)
+      FTLCONF_database_maxDBdays: '30'
 
     volumes:
       - '../../data/pihole/etc-pihole:/etc/pihole'
