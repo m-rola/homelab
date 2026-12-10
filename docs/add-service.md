@@ -114,6 +114,21 @@ Add:
 grafana.example.com -> 192.168.0.101
 ```
 
+## Local `.lan` names (no port, no HTTPS)
+
+Apps on the LAN only (`dash.lan`, `talent.lan`) are not NPM Proxy Hosts:
+
+1. Pi-hole 6 keeps the record in `dns.hosts` (the web UI's Local DNS Records). From the shell:
+   `docker exec pihole pihole-FTL --config dns.hosts` shows the list; set it again with the new entry added.
+2. If the app has its own port, add a `server` block to `config/nginx-custom/http.conf`, then copy it into NPM and reload:
+
+```bash
+docker exec -i nginx-proxy-manager sh -c 'mkdir -p /data/nginx/custom && cat > /data/nginx/custom/http.conf && nginx -t && nginx -s reload' \
+  < ~/homelab/config/nginx-custom/http.conf
+```
+
+NPM includes `/data/nginx/custom/http.conf` in its `http` block; it does not show in the NPM UI.
+
 ---
 
 # 7. Test
