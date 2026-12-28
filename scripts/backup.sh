@@ -108,7 +108,6 @@ backup_folder "nginx-letsencrypt" "$DATA/nginx-letsencrypt" ""
 backup_folder "uptime-kuma"       "$DATA/uptime-kuma" "uptime-kuma"
 backup_folder "netalertx"         "$DATA/netalertx" "NetAlertX"
 backup_folder "tailscale"         "$DATA/tailscale" ""
-backup_folder "unbound"           "$DATA/unbound" ""
 backup_folder "omada"             "$DATA/omada/data" "" \
   "--exclude=*/device-firmware/*" "--exclude=*/diagnostic.data/*" "--exclude=*/WiredTigerPreplog.*"
 backup_folder "beszel"            "$DATA/beszel/hub" "beszel"

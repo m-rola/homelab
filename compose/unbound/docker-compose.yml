@@ -1,19 +1,20 @@
 services:
   unbound:
     container_name: unbound
-    # mvance/unbound-rpi is RPi-only (arm). For x86 migration use: mvance/unbound (multi-arch)
-    image: "mvance/unbound-rpi:${UNBOUND_VERSION}"
+    # Multi-arch (arm64 and amd64), runs as a non-root user
+    image: "crazymax/unbound:${UNBOUND_VERSION}"
     expose:
       - "53"
     ports:
       - "5335:53/tcp"
       - "5335:53/udp"
     volumes:
-      - "../../data/unbound/opt/unbound/etc/unbound/forward-records.conf:/opt/unbound/etc/unbound/forward-records.conf"
-      - "../../data/unbound/opt/unbound/etc/unbound/a-records.conf:/opt/unbound/etc/unbound/a-records.conf"
+      - "../../config/unbound/homelab.conf:/config/homelab.conf:ro"
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
+    cap_drop:
+      - ALL
     networks:
       - homelab
     logging:
