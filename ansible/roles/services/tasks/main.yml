@@ -24,19 +24,6 @@
     owner: "{{ ansible_user }}"
   ignore_errors: "{{ ansible_check_mode }}"
 
-- name: Ensure unbound config files exist as files (remove if accidentally created as dirs)
-  shell: |
-    f="{{ homelab_dir }}/data/unbound/opt/unbound/etc/unbound/{{ item }}"
-    mkdir -p "$(dirname "$f")"
-    [ -d "$f" ] && rm -rf "$f"
-    [ -f "$f" ] || touch "$f"
-  args:
-    executable: /bin/bash
-  loop:
-    - forward-records.conf
-    - a-records.conf
-  changed_when: false
-
 - name: Backup tar helper and its passwordless sudo rule (no general NOPASSWD tar)
   command: bash {{ homelab_dir }}/scripts/install-sudo.sh
   changed_when: true

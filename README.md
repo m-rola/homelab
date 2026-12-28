@@ -186,7 +186,7 @@ backups/current/
 ├── uptime-kuma.tar.gz      monitors + history (SQLite, consistent)
 ├── netalertx.tar.gz
 ├── omada.tar.gz            controller database (enable Omada's Auto Backup as well)
-├── beszel.tar.gz · backrest-config.tar.gz · tailscale.tar.gz · unbound.tar.gz · crowdsec-config.tar.gz
+├── beszel.tar.gz · backrest-config.tar.gz · tailscale.tar.gz · crowdsec-config.tar.gz
 ├── env                     copy of .env (mode 600; encrypted offsite)
 └── checksums.sha256
 ```

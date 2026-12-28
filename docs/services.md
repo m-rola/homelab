@@ -4,7 +4,7 @@ Canonical list: [`scripts/services.sh`](../scripts/services.sh). Versions: [`ver
 
 | Service | Purpose | Ports | Data | In backup | Notes |
 |---|---|---|---|---|---|
-| Unbound | Recursive DNS resolver | 5335 | `data/unbound` | yes | upstream for Pi-hole |
+| Unbound | Recursive DNS resolver | 5335 | — (`config/unbound` in git) | — | upstream for Pi-hole |
 | Pi-hole | DNS, ad-blocking, local records | 53, 8080 | `data/pihole/etc-pihole` | Teleporter export + config (no databases) | `gravity.db` is rebuilt from the lists after restore |
 | Nginx Proxy Manager | Reverse proxy, Let's Encrypt (DNS-01) | 80, 443, 8181 | `data/nginx`, `data/nginx-letsencrypt` | yes (logs excluded) | |
 | Uptime Kuma | Availability, push monitor for the agent | 3001 | `data/uptime-kuma` | yes, paused during backup | SQLite |
