@@ -85,7 +85,7 @@ flowchart LR
     Clients -->|HTTPS| NPM --> Kuma & NetAlertX & PiHole
     Omada --- APs
 
-    Backup -->|backups/current| Backrest -->|SFTP, encrypted, Sunday 03:30| VPS[(VPS<br/>restic repository)]
+    Backup -->|backups/current| Backrest -->|SFTP, encrypted, daily 03:30| VPS[(VPS<br/>restic repository)]
     Agent -->|checks: Docker API, DNS,<br/>Backrest API, tailscale0| RPi
     Agent -->|alerts, daily report| Telegram[Telegram]
     Agent -->|heartbeat| Kuma
@@ -165,9 +165,9 @@ last backup 2026-11-29 05:36 (1m0s ago)
 
 | | Local | Offsite |
 |---|---|---|
-| **When** | weekly, Sunday 02:00 (`scripts/backup.sh`, cron) — and before every container update | weekly, Sunday 03:30 (Backrest plan `homelab`) |
+| **When** | weekly, Sunday 02:00 (`scripts/backup.sh`, cron) — and before every container update | daily, 03:30 (Backrest plan `homelab`) |
 | **Where** | `backups/<date>/`, newest also in `backups/current/` | restic repository on a VPS, over SFTP (chrooted, SFTP-only account) |
-| **Retention** | 30 days (~4 backups) | 8 weekly · 6 monthly (+ 30 days of daily root-only copies on the VPS) |
+| **Retention** | 30 days (~4 backups) | 7 daily · 8 weekly · 6 monthly (+ 30 days of daily root-only copies on the VPS) |
 | **Format** | one `.tar.gz` per service (`gzip --rsyncable`) + `checksums.sha256` | encrypted, deduplicated snapshots |
 | **Watched by** | homelab-agent (`backup:local`, max age 8 days) | homelab-agent via the Backrest API (`backrest:offsite`) + Backrest's Telegram hook on failure |
 
@@ -188,6 +188,7 @@ backups/current/
 ├── omada.tar.gz            controller database (enable Omada's Auto Backup as well)
 ├── beszel.tar.gz · backrest-config.tar.gz · tailscale.tar.gz · crowdsec-config.tar.gz
 ├── env                     copy of .env (mode 600; encrypted offsite)
+├── crontab                 the user's scheduled jobs (mode 600)
 └── checksums.sha256
 ```
 

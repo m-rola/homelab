@@ -34,7 +34,7 @@ flowchart TD
     Phone -->|WireGuard| TS -->|LAN routes, DNS| PiHole
     Omada --- APs
 
-    BackupSh -->|backups/current| Backrest -->|encrypted, Sunday 03:30| VPS
+    BackupSh -->|backups/current| Backrest -->|encrypted, daily 03:30| VPS
     Agent -->|Docker API, DNS, Backrest API,<br/>tailscale0, disk, temperature| RPi
     Agent -->|alerts, daily report 09:00| Telegram
     Agent -->|heartbeat every minute| Kuma
@@ -72,8 +72,8 @@ phone (mobile data) ──► Tailscale ──► rpi-tailscale (subnet router) 
 
 ```text
 Sun 02:00  backup.sh (also before every container update)   data/ ──► backups/<date>/*.tar.gz  (+ hard links in backups/current/)
-Sun 03:30  Backrest    backups/current ──► restic (encrypted, deduplicated) ──► VPS over SFTP
-                   retention 8 weekly · 6 monthly; Telegram on failure
+03:30      Backrest    backups/current ──► restic (encrypted, deduplicated) ──► VPS over SFTP
+                   retention 7 daily · 8 weekly · 6 monthly; Telegram on failure
 ```
 
 ### Monitoring
