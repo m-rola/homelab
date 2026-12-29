@@ -11,6 +11,7 @@ ansible/vault.yml
 
 # local config (contains real IPs/hostnames — copy from *.example)
 config/pihole-custom-dns.list
+config/nginx-custom/http.conf
 
 # runtime data
 data/
