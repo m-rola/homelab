@@ -58,6 +58,6 @@ checks:
     - name: offsite
       url: http://127.0.0.1:9898
       plan: homelab
-      max_age: 194h                 # weekly backup (Sunday) + 2 h
+      max_age: 28h                  # daily copy + 4 h
   interfaces:
     - name: tailscale0

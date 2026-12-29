@@ -114,6 +114,8 @@ make install-agent        # homelab-agent (sudo)
 make install              # backups, updates, logrotate
 ```
 
+Other scheduled jobs are in `backups/<name>/crontab`; add back the ones you need with `crontab -e`.
+
 - **Backrest** — if `data/backrest/config` was restored, the repository and plan are back; check the UI (:9898)
   and that `data/backrest/ssh/config` points to the VPS.
 - **Beszel** — if the hub was restored, nothing to do; otherwise add the system again and update `BESZEL_AGENT_KEY`.

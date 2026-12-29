@@ -114,6 +114,13 @@ backup_folder "beszel"            "$DATA/beszel/hub" "beszel"
 backup_folder "backrest-config"   "$DATA/backrest/config" ""
 backup_folder "crowdsec-config"   "$DATA/crowdsec/config" ""
 cp "$HOMELAB_DIR/.env" "$BACKUP_DIR/env" && chmod 600 "$BACKUP_DIR/env"
+# The user's crontab; mode 600, because entries may contain private URLs
+if (umask 077; crontab -l > "$BACKUP_DIR/crontab" 2>/dev/null); then
+  log "crontab completed"
+else
+  rm -f "$BACKUP_DIR/crontab"
+  log "Skipping crontab — none for this user"
+fi
 
 log "Verifying archives"
 for archive in "$BACKUP_DIR"/*.tar.gz; do
