@@ -134,13 +134,16 @@ ok "Fail2ban enabled"
 # --- SSH hardening ---
 warn "SSH hardening: requires SSH key in ~/.ssh/authorized_keys before applying!"
 warn "Current session stays open. Reconnect will require key auth."
-SSH_CONF="/etc/ssh/sshd_config.d/99-homelab.conf"
+# sshd keeps the first value it reads: 00- must come before 50-cloud-init.conf, which may allow passwords.
+SSH_CONF="/etc/ssh/sshd_config.d/00-homelab.conf"
 cat > "$SSH_CONF" << 'SSH_EOF'
 PasswordAuthentication no
 PermitRootLogin no
 MaxAuthTries 3
 X11Forwarding no
 SSH_EOF
+rm -f /etc/ssh/sshd_config.d/99-homelab.conf
+sshd -t
 systemctl reload sshd
 ok "SSH hardened ($SSH_CONF)"
 
