@@ -142,6 +142,7 @@
 
 # ── SSH hardening ─────────────────────────────────────────────────────────────
 # IMPORTANT: Ensure your SSH key is in ~/.ssh/authorized_keys before running this!
+# sshd keeps the first value it reads: 00- must come before 50-cloud-init.conf, which may allow passwords.
 - name: Deploy SSH hardening config
   copy:
     content: |
@@ -149,6 +150,12 @@
       PermitRootLogin no
       MaxAuthTries 3
       X11Forwarding no
-    dest: /etc/ssh/sshd_config.d/99-homelab.conf
+    dest: /etc/ssh/sshd_config.d/00-homelab.conf
     mode: '0644'
+  notify: reload sshd
+
+- name: Remove the old SSH hardening config
+  file:
+    path: /etc/ssh/sshd_config.d/99-homelab.conf
+    state: absent
   notify: reload sshd
