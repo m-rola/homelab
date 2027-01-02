@@ -45,6 +45,7 @@ checks:
       - backrest
       - beszel
       - beszel-agent
+      - vikunja
   dns:
     - server: 127.0.0.1:53        # Pi-hole
       name: google.com

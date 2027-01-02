@@ -28,6 +28,16 @@
   command: bash {{ homelab_dir }}/scripts/install-sudo.sh
   changed_when: true
 
+- name: Vikunja data folders (its container runs as uid 1000 and cannot create them)
+  file:
+    path: "{{ homelab_dir }}/data/vikunja/{{ item }}"
+    state: directory
+    owner: '1000'
+    group: '1000'
+    recurse: true
+  loop: [db, files]
+  ignore_errors: "{{ ansible_check_mode }}"
+
 - name: Start services
   shell: >
     docker compose

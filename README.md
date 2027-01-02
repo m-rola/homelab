@@ -48,6 +48,7 @@
 | [Omada Controller](https://github.com/mbentley/docker-omada-controller) | TP-Link access point management | :8043 |
 | [Backrest](https://github.com/garethgeorge/backrest) | restic with a UI — offsite backups to the VPS | 127.0.0.1:9898 (SSH tunnel) |
 | [Beszel](https://github.com/henrygd/beszel) | Metrics hub + agent | :8090 |
+| [Vikunja](https://vikunja.io) | Tasks and kanban boards | :3456 |
 | [homelab-agent](https://github.com/m-rola/homelab-agent) | Health checks, alerts, daily report (systemd, not a container) | 127.0.0.1:9101 `/status` |
 | ~~[CrowdSec](https://crowdsec.net)~~ | Disabled — no inbound internet traffic to analyse; compose kept | — |
 
@@ -75,6 +76,7 @@ flowchart LR
         NetAlertX[NetAlertX]
         Omada[Omada Controller]
         Beszel[Beszel]
+        Vikunja[Vikunja]
         Backrest[Backrest / restic]
         Agent[homelab-agent<br/>Go · systemd]
         Backup[backup.sh<br/>Sunday 02:00]
@@ -171,7 +173,7 @@ last backup 2026-11-29 05:36 (1m0s ago)
 | **Format** | one `.tar.gz` per service (`gzip --rsyncable`) + `checksums.sha256` | encrypted, deduplicated snapshots |
 | **Watched by** | homelab-agent (`backup:local`, max age 8 days) | homelab-agent via the Backrest API (`backrest:offsite`) + Backrest's Telegram hook on failure |
 
-**Consistency over size.** Uptime Kuma, NetAlertX and the Beszel hub (SQLite) are *paused* for the few seconds
+**Consistency over size.** Uptime Kuma, NetAlertX, Vikunja and the Beszel hub (SQLite) are *paused* for the few seconds
 their archive takes. Pi-hole is exported with its built-in **Teleporter** (settings, lists, groups, local DNS);
 `gravity.db` (rebuilt from the lists), the query log and downloaded blocklists are skipped, as are Omada's device
 firmware and MongoDB diagnostics. Result: **~20 MB per backup instead of ~880 MB**, and every byte is something
@@ -186,7 +188,7 @@ backups/current/
 ├── uptime-kuma.tar.gz      monitors + history (SQLite, consistent)
 ├── netalertx.tar.gz
 ├── omada.tar.gz            controller database (enable Omada's Auto Backup as well)
-├── beszel.tar.gz · backrest-config.tar.gz · tailscale.tar.gz · crowdsec-config.tar.gz
+├── beszel.tar.gz · vikunja.tar.gz · backrest-config.tar.gz · tailscale.tar.gz · crowdsec-config.tar.gz
 ├── env                     copy of .env (mode 600; encrypted offsite)
 ├── crontab                 the user's scheduled jobs (mode 600)
 └── checksums.sha256
@@ -259,6 +261,7 @@ Full annotated template: [`.env.example`](.env.example).
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | scripts, homelab-agent, Backrest |
 | `CF_API_TOKEN` | NPM DNS-01 challenge (scoped: Zone → DNS → Edit) |
 | `BESZEL_AGENT_KEY` | Beszel agent (hub's public key) |
+| `VIKUNJA_SECRET`, `VIKUNJA_PUBLIC_URL`, `VIKUNJA_UID`, `VIKUNJA_LANGUAGE` | Vikunja sessions, address in the browser, owner of its data, language of new accounts |
 | `BACKREST_RESTIC_PASSWORD` | offsite restic repository — **keep a copy outside the Pi** |
 | `BACKUP_CRON`, `BACKUP_RETENTION_DAYS`, `BACKUP_ROOT` | `backup.sh` schedule, local retention, location |
 

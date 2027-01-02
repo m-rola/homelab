@@ -19,6 +19,7 @@ flowchart TD
         NetAlertX[NetAlertX :20211]
         Omada[Omada Controller :8043]
         Beszel[Beszel hub :8090 + agent]
+        Vikunja[Vikunja :3456]
         Backrest[Backrest :9898]
         Agent[homelab-agent<br/>systemd · /status :9101]
         BackupSh[backup.sh · Sunday 02:00]

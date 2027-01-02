@@ -5,7 +5,7 @@ set -euo pipefail
 # backups/current/ always holds the newest backup (hard links) — Backrest ships it offsite.
 #
 # Consistency:
-#   - SQLite services (Uptime Kuma, NetAlertX) are paused for the few seconds their tar takes.
+#   - SQLite services (Uptime Kuma, NetAlertX, Vikunja) are paused for the few seconds their tar takes.
 #   - Pi-hole: settings, lists and local DNS via the built-in Teleporter export; the large
 #     databases (gravity.db is rebuilt from the lists, pihole-FTL.db is query history) are skipped.
 #   - Pi-hole's downloaded blocklists (listsCache) are skipped — they are downloaded again.
@@ -111,6 +111,7 @@ backup_folder "tailscale"         "$DATA/tailscale" ""
 backup_folder "omada"             "$DATA/omada/data" "" \
   "--exclude=*/device-firmware/*" "--exclude=*/diagnostic.data/*" "--exclude=*/WiredTigerPreplog.*"
 backup_folder "beszel"            "$DATA/beszel/hub" "beszel"
+backup_folder "vikunja"           "$DATA/vikunja" "vikunja"
 backup_folder "backrest-config"   "$DATA/backrest/config" ""
 backup_folder "crowdsec-config"   "$DATA/crowdsec/config" ""
 cp "$HOMELAB_DIR/.env" "$BACKUP_DIR/env" && chmod 600 "$BACKUP_DIR/env"

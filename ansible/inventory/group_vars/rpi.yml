@@ -24,6 +24,7 @@ services:
   - omada
   - backrest
   - beszel
+  - vikunja
   # crowdsec — disabled, see scripts/services.sh
 
 # ── Secrets (values come from vault.yml — encrypted) ─────────────────────────
@@ -32,3 +33,4 @@ ts_authkey:         "{{ vault_ts_authkey }}"
 telegram_bot_token: "{{ vault_telegram_bot_token }}"
 telegram_chat_id:   "{{ vault_telegram_chat_id }}"
 cf_api_token:       "{{ vault_cf_api_token }}"
+vikunja_secret:     "{{ vault_vikunja_secret }}"

@@ -10,6 +10,7 @@ SERVICES=(
   omada
   backrest
   beszel
+  vikunja
 )
 
 # Disabled: crowdsec — no inbound internet traffic (no port forwarding, no public IPv6),

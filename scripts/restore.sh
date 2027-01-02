@@ -91,7 +91,7 @@ for archive in "${ARCHIVES[@]}"; do
       sudo tar -xzf "$archive" -C "$DATA_DIR/pihole"
       ;;
 
-    nginx.tar.gz|nginx-letsencrypt.tar.gz|uptime-kuma.tar.gz|netalertx.tar.gz|tailscale.tar.gz|unbound.tar.gz)
+    nginx.tar.gz|nginx-letsencrypt.tar.gz|uptime-kuma.tar.gz|netalertx.tar.gz|tailscale.tar.gz|unbound.tar.gz|vikunja.tar.gz)
       mkdir -p "$DATA_DIR"
       sudo tar -xzf "$archive" -C "$DATA_DIR"
       ;;

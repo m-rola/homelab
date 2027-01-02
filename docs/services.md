@@ -13,6 +13,7 @@ Canonical list: [`scripts/services.sh`](../scripts/services.sh). Versions: [`ver
 | Omada Controller | TP-Link access points | 8043 (host) | `data/omada` | database (firmware and diagnostics excluded) | ~1.5 GB RAM; enable its own Auto Backup too |
 | Backrest | Offsite backups (restic) | 9898 | `data/backrest` | config only | SSH config in `data/backrest/ssh` |
 | Beszel | Metrics hub + agent | 8090 | `data/beszel/hub` | yes, paused during backup | agent talks to the hub over a unix socket |
+| Vikunja | Tasks and kanban boards | 3456 | `data/vikunja` | yes, paused during backup | SQLite; no sign-up, accounts from the shell |
 | homelab-agent | Checks, alerts, daily report | 9101 | `/var/lib/homelab-agent` | no (state only) | systemd, not Docker; config `config/homelab-agent.yaml` |
 | CrowdSec | Intrusion detection | — | `data/crowdsec` | config | **disabled** — no inbound traffic |
 
@@ -27,4 +28,18 @@ Canonical list: [`scripts/services.sh`](../scripts/services.sh). Versions: [`ver
 | Omada | `https://192.168.0.101:8043` |
 | Backrest | SSH tunnel only: `ssh -L 9898:127.0.0.1:9898 pirpi` → `http://localhost:9898` |
 | Beszel | `http://192.168.0.101:8090` |
+| Vikunja | `http://192.168.0.101:3456` |
 | homelab-agent status | on the Pi: `curl http://127.0.0.1:9101/status` |
+
+## Vikunja: first start and accounts
+
+The container cannot create its own folders. Set `VIKUNJA_SECRET`, `VIKUNJA_PUBLIC_URL` and, when `id -u` is not 1000,
+`VIKUNJA_UID` in `.env`, then:
+
+```bash
+mkdir -p ~/homelab/data/vikunja/db ~/homelab/data/vikunja/files
+make start
+docker exec -it vikunja /app/vikunja/vikunja user create -u <name> -e <email>   # asks for the password
+```
+
+Forgotten password: `docker exec -it vikunja /app/vikunja/vikunja user reset-password <id> --direct`.

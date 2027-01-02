@@ -10,4 +10,5 @@ vault_ts_authkey:         "tskey-auth-xxxx"          # Tailscale: Admin > Keys >
 vault_telegram_bot_token: "1234567890:AABBccDDeeFF"  # BotFather: /newbot
 vault_telegram_chat_id:   "123456789"                # @userinfobot
 vault_cf_api_token:       "changeme"                 # Cloudflare: My Profile > API Tokens
+vault_vikunja_secret:     "changeme"                 # openssl rand -hex 32
 vault_become_password:    "changeme"                 # sudo password for ansible_user on the Pi

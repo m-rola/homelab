@@ -18,6 +18,7 @@
 | Omada Controller | `:8043` (HTTPS), `:8088`, discovery ports | host network |
 | Backrest | `127.0.0.1:9898` only (SSH tunnel) | |
 | Beszel | `:8090` | |
+| Vikunja | `:3456` | |
 | homelab-agent | `127.0.0.1:9101` | `/status`, `/healthz` — local only |
 | Tailscale | host network | `tailscale0` |
 

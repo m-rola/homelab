@@ -1,0 +1,49 @@
+# Vikunja — tasks: lists, kanban boards, due dates, comments.
+# UI and API: http://<rpi>:3456 — LAN / Tailscale only. Accounts are created only from the shell (docs/services.md).
+# Runs as VIKUNJA_UID (default 1000); data/vikunja/db and data/vikunja/files must exist and belong to that user.
+services:
+  vikunja:
+    image: vikunja/vikunja:${VIKUNJA_VERSION}
+    container_name: vikunja
+    restart: unless-stopped
+    user: "${VIKUNJA_UID:-1000}:${VIKUNJA_UID:-1000}"
+    environment:
+      - VIKUNJA_SERVICE_PUBLICURL=${VIKUNJA_PUBLIC_URL:?set it in .env}
+      - VIKUNJA_SERVICE_SECRET=${VIKUNJA_SECRET:?set it in .env}   # without it every restart logs everyone out
+      - VIKUNJA_SERVICE_TIMEZONE=Europe/Warsaw
+      - VIKUNJA_SERVICE_ENABLEREGISTRATION=false
+      - VIKUNJA_SERVICE_ENABLELINKSHARING=false
+      - VIKUNJA_WEBHOOKS_ENABLED=false
+      - VIKUNJA_DATABASE_TYPE=sqlite
+      - VIKUNJA_DATABASE_PATH=/db/vikunja.db
+      - VIKUNJA_DEFAULTSETTINGS_LANGUAGE=${VIKUNJA_LANGUAGE:-en}
+      - VIKUNJA_DEFAULTSETTINGS_WEEK_START=1
+    ports:
+      - "3456:3456"
+    healthcheck:
+      test: ["CMD", "/app/vikunja/vikunja", "healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    volumes:
+      - ../../data/vikunja/db:/db
+      - ../../data/vikunja/files:/app/vikunja/files
+    networks:
+      - homelab
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: '0.5'
+
+networks:
+  homelab:
+    external: true
